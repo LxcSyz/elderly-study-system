@@ -6,6 +6,7 @@ from pathlib import Path
 import zipfile
 
 from audit_git import ROOT, scan_source_tree, source_files
+from verify_public_release import inspect_archive
 
 
 def package(output):
@@ -22,10 +23,15 @@ def package(output):
         for file in files:
             archive.write(file, file.relative_to(ROOT).as_posix())
     partial.replace(output)
+    verification = inspect_archive(output)
+    if verification['missing'] or verification['forbidden']:
+        output.unlink()
+        raise ValueError('Public package is incomplete: ' + json.dumps(verification, ensure_ascii=False))
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.with_suffix(output.suffix + '.sha256').write_text(digest + '  ' + output.name + '\n', encoding='utf-8')
     print(json.dumps({'archive': str(output), 'files': len(files), 'sha256': digest,
-                      'historyIncluded': False, 'unverifiedMediaIncluded': False}, ensure_ascii=False))
+                      'historyIncluded': False, 'unverifiedMediaIncluded': False,
+                      'requiredComponents': verification['components']}, ensure_ascii=False))
 
 
 if __name__ == '__main__':

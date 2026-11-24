@@ -8,7 +8,7 @@
 ## 打包步骤
 1. Android Studio → **Open** → 选择 `android-app` 目录
 2. 等待 Gradle 同步（首次会下载 Gradle 8.7 与 AGP 8.5.2）
-3. 若提示缺 SDK 34 → 点击安装
+3. 安装 Android SDK Platform 35（compileSdk/targetSdk 均为35）；Java 使用 JDK17
 4. 通过 Gradle 参数明确指定自己的 HTTPS 服务：`gradle -PappBaseUrl=https://your-server.example/ assembleDebug`。Android Studio 可在本机用户 Gradle 属性中配置 `appBaseUrl`，不要将真实部署配置提交。
 5. APK 产物：`app/build/outputs/apk/debug/app-debug.apk`
 6. 传到手机安装即可（需开启"允许安装未知来源应用"）

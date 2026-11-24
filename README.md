@@ -4,7 +4,7 @@
 
 **技术栈：** Vue 3 / Vite / Vant / Pinia · Java 17 / Spring Boot / Spring Security / MyBatis-Plus · MySQL 8 / Flyway · Spark。ChatTTS 和外部大模型是可选服务。
 
-[最小启动](docs/quickstart.md) · [架构与实现](docs/architecture.md) ·   [公开准备状态](docs/release-readiness.md) · [安全说明](SECURITY.md)
+[最小启动](docs/quickstart.md) · [架构与实现](docs/architecture.md) · [演示与面试说明](docs/demo-guide.md) · [公开准备状态](docs/release-readiness.md) · [安全说明](SECURITY.md)
 
 ## 界面预览
 
@@ -25,12 +25,12 @@
 | 问题 | 当前实现 | 源码与证据 |
 | --- | --- | --- |
 | 新用户或行为稀疏时如何推荐 | 内容候选 + ALS / ItemCF 名次融合；热门/最新补位；全历史已学过滤、过期模型过滤；真实与模拟批次隔离 | [推荐服务](backend/src/main/java/com/elderly/service/impl/HybridRecommendationService.java)、[策略与限制](docs/hybrid-course-recommendation.md) |
-| 长文本朗读等待、切换后串音 | 分段生成与预取；取消旧会话；服务端缓存与预热 | [前端播放器](frontend/src/components/TtsPlayer.vue)、[相关测试](frontend/tests/ttsPlayer.test.mjs)、[语音部署](docs/tts-deployment.md) |
+| 长文本朗读等待、切换后串音 | 分段播放、预取与旧会话取消；合成模式支持缓存/预热，system 模式使用已有录音与设备朗读 | [前端播放器](frontend/src/components/TtsPlayer.vue)、[相关测试](frontend/tests/ttsPlayer.test.mjs)、[语音部署](docs/tts-deployment.md) |
 | 离线分析如何接入业务系统 | 独立 Spark 任务模块，支持本地 / YARN 路径；快照输入、结果解析和批次记录 | [任务入口](spark-analysis/src/main/java/com/elderly/spark/AnalysisJobMain.java)、[结果验证](docs/current-mock-spark-validation.md) |
 | 外部 AI 服务不可用时如何保留问答 | 人工审核 FAQ 优先，外部模型按配置启用，失败后降级本地规则；返回来源标识 | [问答服务](backend/src/main/java/com/elderly/service/impl/AiChatServiceImpl.java) |
 | 新环境如何复现并限制权限 | Flyway 版本迁移、独立应用/迁移账号、显式创建首次管理员、生产配置校验和备份脚本 | [快速启动](docs/quickstart.md)、[部署文档](docs/first-deployment.md) |
 
-以上描述代码中已有实现，不代表真实用户业务效果、生产容量或作者个人贡献已经得到独立验证。
+以上描述代码中已有实现，不代表真实用户业务效果、生产容量或作者个人贡献已经得到独立验证。个人负责范围应按实际开发记录补充，见 [面试说明](docs/demo-guide.md)。
 
 ## 系统结构
 
@@ -68,7 +68,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-打开 [http://localhost:5173](http://localhost:5173)。学习账号自行注册；管理员通过显式私有配置创建，无默认公开密码。公开源码包排除未获授权的媒体，保留课程文字及代码绘制的步骤示意图。
+打开 [http://localhost:5173](http://localhost:5173)。学习账号自行注册；管理员通过显式私有配置创建，无默认公开密码。公开源码包排除待核验媒体，保留课程文字及课程18–21的代码绘制主题示意图；课程3、4、15的官方步骤截图不随包分发，缺图时显示步骤文字和原站入口。
 
 ## 验证与效果边界
 
@@ -90,9 +90,10 @@ python tools/audit_git.py --source-tree
 
 ```powershell
 python tools/prepare_public_release.py
+python tools/verify_public_release.py work/public/elderly-study-source.zip
 ```
 
-默认生成 `work/public/elderly-study-source.zip` 和 SHA-256 校验文件，仅包含源码清单；不带旧 Git 历史、私有配置、用户数据、构建缓存或待核验媒体。可将该包解压到新目录后建立独立仓库。**旧凭据是否已轮换仍待维护者确认**，干净源码包不能替代服务端轮换。完整步骤见 [发布检查](docs/git-publishing.md)。
+默认生成 `work/public/elderly-study-source.zip` 和 SHA-256 校验文件，仅包含源码清单；不带旧 Git 历史、私有配置、用户数据、构建缓存或待核验媒体。导出校验会确认 Spark 作业与测试、TTS 前后端、ChatTTS 服务脚本、部署模板和文档都在包内。ChatTTS 的第三方应用模块、模型权重、缓存和生成音频不随包发布，须按 [语音服务部署](docs/tts-deployment.md) 单独准备。可将该包解压到新目录后建立独立仓库。**旧凭据是否已轮换仍待维护者确认**，干净源码包不能替代服务端轮换。完整步骤见 [发布检查](docs/git-publishing.md)。
 
 ## 其他文档
 

@@ -1,6 +1,6 @@
 # 首次部署顺序
 
-当前阶段没有目标服务器。本发布包已准备后端、前端、版本迁移、29个预置课程图片、环境模板和服务模板；不包含数据库用户记录、实际密钥、开发机配置或语音模型。
+本文是新服务器的部署指南，不代表现有线上状态；试用服务器的历史部署另有记录。本发布包包含后端、前端、版本迁移、环境模板和服务模板；默认不包含待核验课程媒体、数据库用户记录、实际密钥、开发机配置或语音模型。
 
 ## 1. 确认环境
 
@@ -33,7 +33,8 @@ MySQL管理账号登录后，参考 `deploy/mysql-users.sql.example` 替换密�
 sudo install -m 0644 backend.jar /opt/elderly-study/backend.jar
 sudo cp -R deploy /opt/elderly-study/
 sudo cp -R frontend/. /var/www/elderly-study/
-sudo cp -R uploads/. /var/lib/elderly-study/uploads/
+# 默认包可能没有 uploads；仅在目录存在且确认素材可使用时复制。
+if [ -d uploads ]; then sudo cp -R uploads/. /var/lib/elderly-study/uploads/; fi
 sudo chown -R elderly:elderly /var/lib/elderly-study/uploads
 sudo install -m 0600 deploy/backend.env.example /etc/elderly-study/backend.env
 ```
@@ -75,5 +76,5 @@ python tools/package_server.py --backend-jar backend/target/elderly-study-backen
 若开发服务锁定 `backend/target`，可使用 `-Delderly.build.directory=绝对路径` 指定独立构建目录，并将其中的新 jar 传给打包工具。工具拒绝缺少V1或首次管理员组件的旧 jar。发布包及 SHA256 校验文件默认输出到 `work/releases/`。
 # 媒体公开范围更新（2026-11-03）
 
-现有课程媒体没有自制记录或转载授权，默认部署包不包含这些文件；后文关于预置资源的描述仅说明可选目录结构。只有取得全部素材许可证据后才使用 `tools/package_server.py --include-verified-media`。公开源码请使用 `tools/prepare_public_release.py`，见 [素材核验](media-rights.md)。
+现有课程媒体没有自制记录或转载授权，默认部署包不包含这些文件；本指南中的uploads复制步骤仅适用于含已核验媒体的可选发布包。只有取得全部素材许可证据后才使用 `tools/package_server.py --include-verified-media`。公开源码请使用 `tools/prepare_public_release.py`，见 [素材核验](media-rights.md)。
 

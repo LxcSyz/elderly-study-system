@@ -12,9 +12,12 @@
 python -m unittest discover -s tools -p "test_*.py"
 python tools/audit_git.py --source-tree
 python tools/prepare_public_release.py
+python tools/verify_public_release.py work/public/elderly-study-source.zip
 ```
 
-公开包：`work/public/elderly-study-source.zip`，附带 `.sha256`。原文件和旧目录不变；包内不含旧 Git 历史、私有配置或无授权媒体。先检查压缩包文件清单，再解压至新的独立目录，在该目录执行 `git init`、`git add .` 并执行下述索引审计。不要直接将带旧历史的原目录整包上传。
+公开包：`work/public/elderly-study-source.zip`，附带 `.sha256`。原文件和旧目录不变；包内不含旧 Git 历史、私有配置或无授权媒体。打包器会同时确认 Spark 作业与回归测试、前后端 TTS、独立 ChatTTS 服务、部署模板和文档均在包内。先检查压缩包文件清单，再解压至新的独立目录，在该目录执行 `git init`、`git add .` 并执行下述索引审计。不要直接将带旧历史的原目录整包上传。
+
+ChatTTS 的外部应用模块、模型权重、模型缓存和生成音频不适合也不允许随源码包发布；按 [语音服务部署](tts-deployment.md) 在目标服务器单独准备。`tools/package.json` 声明了浏览器桥接脚本所需的 `playwright-core`，使用桥接方案时在 `tools` 目录运行 `npm install`，再设置本机 Chrome 路径与 `TTS_URL`。
 
 ## 实际 Git 仓库
 

@@ -1,0 +1,8 @@
+{
+  "name": "elderly-study-tools",
+  "private": true,
+  "description": "Runtime dependency declaration for the optional ChatTTS browser bridge.",
+  "dependencies": {
+    "playwright-core": "1.52.0"
+  }
+}
