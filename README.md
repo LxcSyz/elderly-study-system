@@ -6,6 +6,18 @@
 
 [最小启动](docs/quickstart.md) · [架构与实现](docs/architecture.md) · [演示与面试说明](docs/demo-guide.md) · [公开准备状态](docs/release-readiness.md) · [安全说明](SECURITY.md)
 
+## 项目模块
+
+| 模块 | 作用 | 入口 |
+| --- | --- | --- |
+| 学习端与管理端 | 课程学习、适老化显示、进度记录、课程与学情管理 | `frontend/` |
+| 业务后端 | JWT 权限、课程/学习记录、问答、推荐与 TTS 接口 | `backend/` |
+| 离线分析 | ALS、ItemCF、热门课程、聚类、词频与文本分类任务 | `spark-analysis/` |
+| 语音服务 | 分句播放、缓存预热、HTTP ChatTTS 适配与浏览器桥接 | `frontend/src/components/TtsPlayer.vue`、`tools/tts_server.py` |
+| 部署与质量 | Docker/systemd 模板、GitHub Actions、公开源码审计与打包 | `deploy/`、`.github/`、`tools/` |
+
+Spark 与 TTS 均有源码、测试或部署说明随仓库发布。ChatTTS 模型和第三方运行环境不在仓库内，需要按 [语音服务部署](docs/tts-deployment.md) 单独准备。
+
 ## 界面预览
 
 以下为本地真实运行界面，使用隔离数据库及演示账号，无真实用户数据。截图与视频的验证范围见 [演示说明](docs/demo-guide.md)。
@@ -101,3 +113,4 @@ python tools/verify_public_release.py work/public/elderly-study-source.zip
 - [后端接口](docs/后端接口文档.md)
 - [推荐策略](docs/hybrid-course-recommendation.md) / [文本分类置信度](docs/text-classification-confidence.md)
 - [课程素材候选与核验记录](docs/course-source-review.md)
+
