@@ -7,6 +7,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -41,6 +42,8 @@ public class SecurityConfig {
                                                    RestAuthenticationEntryPoint restAuthenticationEntryPoint,
                                                    RestAccessDeniedHandler restAccessDeniedHandler) throws Exception {
         http
+            // 启用 CORS，确保 401/403 错误响应也能携带跨域头
+            .cors(Customizer.withDefaults())
             // 关闭 CSRF（无状态 JWT 不需要）
             .csrf(csrf -> csrf.disable())
             // 无会话
@@ -48,7 +51,7 @@ public class SecurityConfig {
             // 接口权限
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/login", "/api/register", "/api/logout", "/api/session/refresh", "/uploads/**").permitAll()
+                .requestMatchers("/api/login", "/api/register", "/api/auth/login", "/api/auth/register", "/uploads/**").permitAll()
                 // 课程列表与详情公开可看（详情接口对匿名用户不返回学习进度）
                 .requestMatchers(HttpMethod.GET, "/api/course/list", "/api/course/*").permitAll()
                 .anyRequest().authenticated())

@@ -146,9 +146,9 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { recentStudyTrend } from '../../utils/studyTrend.mjs'
+import { recentStudyTrend } from '../../utils/studyTrend.ts'
 import { showToast, showLoadingToast, closeToast } from 'vant'
 import { useRouter } from 'vue-router'
 import {
@@ -286,7 +286,10 @@ const loadRegion = async () => {
 }
 
 const renderRegionChart = async () => {
-  if (disposed || !regionRef.value || !regionRows.value.length) return
+  if (disposed) return
+  // 等 v-if 容器渲染完成后再初始化，否则 regionRef 为空导致图表不显示
+  await nextTick()
+  if (!regionRef.value || !regionRows.value.length) return
   const echarts = await import('echarts')
   if (regionChart) regionChart.dispose()
   regionChart = echarts.init(regionRef.value)
@@ -579,6 +582,10 @@ const onResize = () => {
 
 onBeforeUnmount(() => {
   disposed = true
+  if (progressTimer) {
+    clearInterval(progressTimer)
+    progressTimer = null
+  }
   window.removeEventListener('resize', onResize)
   charts.forEach((c) => c && c.dispose())
   charts = []

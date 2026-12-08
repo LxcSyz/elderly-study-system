@@ -11,4 +11,5 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 app:
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost,capacitor://localhost}
+    # 开发环境允许本机与局域网 IP 访问（如 http://172.16.215.235:5173），便于手机/其他电脑联调抓包
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost,https://localhost,capacitor://localhost,http://*:5173}

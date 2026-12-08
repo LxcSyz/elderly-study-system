@@ -71,8 +71,6 @@ spark:
 
 ## 验证与重跑
 
-以下为该修复批次的历史命令与状态。当前本地模式不需要Hadoop/YARN；只有 `spark.mode=yarn` 才需检查集群。新部署会执行当前全部待迁移版本，不应停在V19。
-
 在JDK17下：
 
 ```powershell

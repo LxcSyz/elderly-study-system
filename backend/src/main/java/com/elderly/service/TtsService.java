@@ -17,4 +17,10 @@ public interface TtsService {
      * @return 音频地址（远程 audio_url 或本地 /uploads/tts/xxx.wav）
      */
     String generate(String text, Double speed, String voice, String rate, String volume, String pitch);
+
+    /**
+     * 预检查缓存是否已存在。
+     * 用于预热层跳过已生成条目，避免重复触发合成逻辑。
+     */
+    boolean exists(String text, Double speed, String voice, String rate, String volume, String pitch);
 }

@@ -3,8 +3,6 @@ package com.elderly.aspect;
 import com.elderly.entity.SysOperationLog;
 import com.elderly.mapper.SysOperationLogMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,10 +58,10 @@ public class OperationLogAspect {
     /** 不记录审计的路径（含敏感参数或无管理意义） */
     private static boolean ignore(String uri) {
         return uri.startsWith("/api/login") || uri.startsWith("/api/register")
-                || uri.startsWith("/api/logout") || uri.startsWith("/api/reminder")
-                || uri.startsWith("/api/favorite") || uri.startsWith("/api/point")
-                || uri.startsWith("/api/ai") || uri.startsWith("/api/study")
-                || uri.startsWith("/api/message");
+                || uri.startsWith("/api/logout") || uri.startsWith("/api/profile/password")
+                || uri.startsWith("/api/reminder") || uri.startsWith("/api/favorite")
+                || uri.startsWith("/api/point") || uri.startsWith("/api/ai")
+                || uri.startsWith("/api/study") || uri.startsWith("/api/message");
     }
 
     @Pointcut("execution(public * com.elderly.controller..*.*(..))")
@@ -152,33 +150,19 @@ public class OperationLogAspect {
     }
 
     /** 参数脱敏（密码/密钥不入库），超长截断 */
-    String maskAndSerialize(Object[] args) {
+    private String maskAndSerialize(Object[] args) {
         if (args == null || args.length == 0) {
             return "";
         }
         try {
-            JsonNode tree = objectMapper.valueToTree(args);
-            maskSecrets(tree);
-            String json = objectMapper.writeValueAsString(tree);
+            String json = objectMapper.writeValueAsString(args);
+            json = json.replaceAll(
+                    "(?i)(\"(?:password|oldPassword|newPassword|oldPwd|newPwd|apiKey|api-key|api_key|ai_api_key|secret|token)\"\\s*:\\s*\")(?:[^\"]*)(\")",
+                    "$1******$2");
             return json.length() > 2000 ? json.substring(0, 2000) + "..." : json;
         } catch (Exception e) {
             return "";
         }
-    }
-
-    private void maskSecrets(JsonNode node) {
-        if (node.isObject()) {
-            ObjectNode object = (ObjectNode) node;
-            var names = new java.util.ArrayList<String>();
-            object.fieldNames().forEachRemaining(names::add);
-            for (String name : names) {
-                String normalized = name.replaceAll("[-_]", "").toLowerCase(java.util.Locale.ROOT);
-                if (normalized.contains("password") || normalized.contains("secret") || normalized.endsWith("token")
-                        || java.util.Set.of("pwd", "oldpwd", "newpwd", "apikey", "authorization").contains(normalized)) {
-                    object.put(name, "******");
-                } else maskSecrets(object.get(name));
-            }
-        } else if (node.isArray()) node.forEach(this::maskSecrets);
     }
 
     private Long toLong(Object principal) {

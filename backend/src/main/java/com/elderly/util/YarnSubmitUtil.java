@@ -103,7 +103,52 @@ public class YarnSubmitUtil {
                     local, 120_000);
             result.put(out, local);
         }
+        if (snapshot != null) {
+            pruneOldLocalRuns(snapshot.getParent().getParent(), 5);
+        }
         return result;
+    }
+
+    /** 清理超出保留上限的历史本地快照目录，避免长期堆积占满磁盘 */
+    private void pruneOldLocalRuns(Path runsRoot, int keepLatest) {
+        if (runsRoot == null || !Files.isDirectory(runsRoot)) {
+            return;
+        }
+        try (var stream = Files.list(runsRoot)) {
+            List<Path> dirs = stream.filter(Files::isDirectory)
+                    .sorted((a, b) -> {
+                        try {
+                            return Files.getLastModifiedTime(b).compareTo(Files.getLastModifiedTime(a));
+                        } catch (IOException e) {
+                            return 0;
+                        }
+                    })
+                    .toList();
+            for (int i = keepLatest; i < dirs.size(); i++) {
+                deleteRecursively(dirs.get(i));
+            }
+        } catch (IOException e) {
+            log.warn("[YARN] 清理历史快照目录失败: {}", e.getMessage());
+        }
+    }
+
+    private void deleteRecursively(Path dir) {
+        try (var walk = Files.walk(dir)) {
+            walk.sorted((a, b) -> b.compareTo(a)).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                }
+            });
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static String shellSingleQuote(String raw) {
+        if (raw == null) {
+            return "''";
+        }
+        return "'" + raw.replace("'", "'\"'\"'") + "'";
     }
 
     /**
@@ -159,12 +204,9 @@ public class YarnSubmitUtil {
                 .append(" $A/spark-analysis.jar --task ").append(task)
                 .append(" --output ").append(hdfsBase).append("/out/").append(task);
         if (jdbcMode) {
-            // 用单引号包裹：JDBC URL 含 & 等特殊字符，Windows ssh.exe 传输远程命令时会剥离双引号，
-            // 导致 & 被远程 bash 当作后台运算符截断命令；单引号是普通字节不会被 ssh 动，
-            // 且本类 ssh() 的 replace("'","'\\''") 会正确转义内部单引号。
-            sb.append(" --jdbc-url '").append(y.getJdbcUrl()).append("'")
-              .append(" --jdbc-user '").append(y.getJdbcUser()).append("'")
-              .append(" --jdbc-password '").append(y.getJdbcPassword()).append("'");
+            sb.append(" --jdbc-url ").append(shellSingleQuote(y.getJdbcUrl()))
+              .append(" --jdbc-user ").append(shellSingleQuote(y.getJdbcUser()))
+              .append(" --jdbc-password ").append(shellSingleQuote(y.getJdbcPassword()));
         } else {
             sb.append(" --input ").append(hdfsBase).append("/in");
         }

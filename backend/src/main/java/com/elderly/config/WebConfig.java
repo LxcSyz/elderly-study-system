@@ -28,12 +28,12 @@ public class WebConfig implements WebMvcConfigurer {
                 .filter(s -> !s.isEmpty()).toArray(String[]::new);
     }
 
-    /** 跨域：只允许配置的来源；同源生产部署默认关闭。 */
+    /** 跨域：只允许配置的来源；同源生产部署默认关闭。支持 `*` 通配（如 http://*:5173） */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         if (allowedOrigins.length == 0) return; // 同源 Nginx 部署无需跨域
         registry.addMapping("/**")
-                .allowedOrigins(allowedOrigins)
+                .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(false)

@@ -32,7 +32,7 @@
         <button v-for="t in quickTiles" :key="t.text" type="button" class="tile" @click="router.push(t.to)">
           <div class="tile-icon" :style="{ background: t.bg }">{{ t.emoji }}</div>
           <span class="tile-text">{{ t.text }}</span>
-          <van-badge v-if="t.badge" :content="unread" class="tile-badge" />
+          <van-badge v-if="t.badge && unread > 0" :content="unread" class="tile-badge" />
         </button>
       </div>
     </div>
@@ -49,11 +49,10 @@
       <van-empty v-if="loaded && !topCategories.length" description="暂无可选分类" image-size="80" />
     </div>
 
-    <!-- 混合推荐：每条课程显示实际来源与原因 -->
+    <!-- 为您推荐的课程 -->
     <div class="section">
       <h3 class="section-title">⭐ 猜你喜欢</h3>
-      <van-notice-bar v-if="courses.some(c => c.recommendationDataScope === 'mock')" text="模拟学员推荐展示，仅用于测试和演示" wrapable />
-      <p v-if="courses.length" class="section-tip">参考已学课程与学习偏好推荐，候选不足时补充热门或最新课程</p>
+      <p v-if="courses.length" class="section-tip">为您挑了几门课，点开看看喜欢哪一门</p>
       <van-empty v-if="loaded && !courses.length" :description="recommendationFailed ? '推荐加载失败，请稍后重试' : '暂无未学课程，去课程页看看吧'" image-size="80" />
       <div
         v-for="item in courses"
@@ -61,7 +60,9 @@
         class="course-card"
         @click="router.push(`/course/${item.id}`)"
       >
-        <CourseCover class="course-cover" :src="item.cover" :title="item.title" />
+        <div class="course-cover" :style="coverStyle(item)">
+          <span v-if="!item.cover" class="cover-emoji">🎬</span>
+        </div>
         <div class="course-info">
           <div class="course-title">{{ item.title }}</div>
           <div class="course-intro">{{ item.intro || '开启本课程的学习之旅吧' }}</div>
@@ -88,8 +89,7 @@
   </div>
 </template>
 
-<script setup>
-import CourseCover from '../components/CourseCover.vue'
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getCategoryList } from '../api/category'
@@ -97,6 +97,7 @@ import { getRecommendCourses } from '../api/course'
 import { getPublishedAnnouncements } from '../api/announcement'
 import { getMessageSummary } from '../api/message'
 import { useUserStore } from '../store/user'
+import { mediaUrl } from '../utils/api-base'
 
 const router = useRouter()
 const store = useUserStore()
@@ -111,7 +112,6 @@ const banners = [
 
 // 常用功能宫格（emoji + 彩底圆角块）
 const quickTiles = [
-  { emoji: '🏛️', text: '政务直达', to: '/gov', bg: '#e3f0fd' },
   { emoji: '🪙', text: '积分打卡', to: '/points', bg: '#fff4dd' },
   { emoji: '🎁', text: '福利兑换', to: '/prizes', bg: '#fde5ee' },
   { emoji: '🤖', text: 'AI陪伴', to: '/companion', bg: '#efe8fd' },
@@ -126,8 +126,8 @@ const courses = ref([])
 const recommendationFailed = ref(false)
 const loaded = ref(false)
 const recommendationLabel = (source) => ({
-  content: '相似课程', als: '学习偏好', item_cf: '共学关联', popular: '热门补充', latest: '最新课程'
-}[source] || '课程推荐')
+  content: '相似推荐', als: '按您喜好', item_cf: '学友在看', popular: '热门', latest: '新课'
+}[source] || '推荐')
 const notice = ref(null)
 const unread = ref(0)
 
@@ -146,36 +146,38 @@ const goCategory = (c) => {
   router.push({ path: '/courses', query: { cid: c.id } })
 }
 
+// 推荐卡片封面：有封面显示图片，无封面保留 🎬 占位
+const coverStyle = (item) => {
+  if (!item || !item.cover) return {}
+  return {
+    backgroundImage: `url(${mediaUrl(item.cover)})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center'
+  }
+}
+
 onMounted(async () => {
-  // 最新一条已发布公告（顶部滚动条）
-  try {
-    const res = await getPublishedAnnouncements()
-    const rows = res.data || []
+  const [noticeRes, msgRes, catRes, recRes] = await Promise.allSettled([
+    getPublishedAnnouncements(),
+    getMessageSummary(),
+    getCategoryList(),
+    getRecommendCourses()
+  ])
+  if (noticeRes.status === 'fulfilled') {
+    const rows = noticeRes.value.data || []
     notice.value = Array.isArray(rows) && rows.length ? rows[0] : null
-  } catch (e) {
-    // 拦截器已提示
   }
-  // 未读消息角标
-  try {
-    const res = await getMessageSummary()
-    unread.value = res.data?.unread ?? 0
-  } catch (e) {
-    // 忽略
+  if (msgRes.status === 'fulfilled') {
+    unread.value = msgRes.value.data?.unread ?? 0
   }
-  // 顶级分类
-  try {
-    const res = await getCategoryList()
-    const data = res.data || []
+  if (catRes.status === 'fulfilled') {
+    const data = catRes.value.data || []
     const list = Array.isArray(data) ? data : data.list || []
     topCategories.value = list.filter((c) => !c.parentId)
-  } catch (e) {
-    // 拦截器已提示
   }
-  // 补位与已学过滤由推荐接口统一处理，前端不再用普通课程列表覆盖空结果。
-  try {
-    const res = await getRecommendCourses()
-    courses.value = Array.isArray(res.data) ? res.data : res.data?.list || []
-  } catch (e) {
+  if (recRes.status === 'fulfilled') {
+    courses.value = Array.isArray(recRes.value.data) ? recRes.value.data : recRes.value.data?.list || []
+  } else {
     recommendationFailed.value = true
   }
   loaded.value = true

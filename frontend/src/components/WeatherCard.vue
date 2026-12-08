@@ -11,29 +11,25 @@
         <strong>{{ Math.round(weather.temperature) }}<small>°C</small></strong>
         <span>{{ weather.condition }}</span>
       </div>
-      <p v-else class="weather-note">当前天气暂不可用，仍可查看已获取的预警。</p>
-      <p class="weather-note">获取时间：{{ time(weather.fetchedAt) }} · {{ weather.source || '和风天气' }}</p>
+      <p v-else class="weather-note">天气信息暂时没更新，出门前留意一下天气变化。</p>
+      <p class="weather-note">更新时间：{{ time(weather.fetchedAt) }}</p>
       <div v-for="alert in activeAlerts" :key="alert.id" class="weather-alert" :class="{ severe: ['extreme', 'severe'].includes(alert.severity) }">
         <h3><van-icon name="warning-o" /> {{ alert.title }}</h3>
         <p class="weather-note">{{ alert.sender }} · {{ time(alert.issuedTime) }}发布</p>
         <p>{{ alert.description }}</p>
         <p v-if="alert.instruction"><b>防护提示：</b>{{ alert.instruction }}</p>
         <p class="weather-note">有效至 {{ time(alert.expireTime) }}</p>
-        <TtsPlayer :text="`${alert.sender}发布${alert.title}。${alert.description}。${alert.instruction}`" />
+        <TtsPlayer :text="`${alert.sender}发布${alert.title}。${alert.description}。${alert.instruction}`" :prefetch="false" />
       </div>
       <div v-for="advice in weather.advisories || []" :key="advice.id" class="weather-alert">
         <h3>{{ advice.title }}</h3>
         <p>{{ advice.description }}</p>
-        <span class="weather-note">根据当前天气生成 · 非官方预警</span>
+        <span class="weather-note">生活小提醒</span>
       </div>
-      <p v-if="!weather.warningsAvailable" class="weather-note">{{ weather.warningsMessage || '预警信息暂未获取成功，请关注当地气象部门发布的信息。' }}</p>
-      <p v-else-if="!activeAlerts.length" class="weather-note">当前数据中暂无有效预警，出行前请关注最新天气。</p>
+      <p v-if="!weather.warningsAvailable" class="weather-note">{{ weather.warningsMessage || '预警信息暂时没获取到，出门前留意天气变化。' }}</p>
+      <p v-else-if="!activeAlerts.length" class="weather-note">目前没有天气预警，出门前看看天气就好。</p>
       <p class="weather-companion">{{ companionText }}</p>
-      <TtsPlayer :text="companionText" />
-      <details v-if="weather.attributions?.length" class="weather-attribution">
-        <summary>数据来源与说明</summary>
-        <p v-for="item in weather.attributions" :key="item">{{ item }}</p>
-      </details>
+      <TtsPlayer :text="companionText" :prefetch="false" />
     </template>
     <template v-else>
       <p class="weather-note">{{ weather?.message || '天气暂时获取失败，请稍后重试' }}</p>
@@ -42,7 +38,7 @@
   </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getWeather } from '../api/weather'
@@ -57,9 +53,9 @@ const activeAlerts = computed(() => (weather.value?.alerts || []).filter(a => Da
 const companionText = computed(() => {
   const w = weather.value
   if (!w || w.status !== 'READY') return ''
-  if (activeAlerts.value.length) return `您好，${w.region}有${activeAlerts.value.length}条天气预警，请先查看防护提示，安排好出行。预警以气象部门最新发布为准。`
-  if (w.advisories?.length) return `您好，${w.region}当前${w.condition}，气温约${Math.round(w.temperature)}摄氏度。${w.advisories.map(a => a.description).join('')}这是根据天气生成的生活提醒，不是官方气象预警。`
-  if (!w.weatherAvailable) return '天气数据暂不完整，请出行前留意当地最新天气。'
+  if (activeAlerts.value.length) return `您好，${w.region}有${activeAlerts.value.length}条天气预警，请先看防护提示，出门注意安全。`
+  if (w.advisories?.length) return `您好，${w.region}当前${w.condition}，气温约${Math.round(w.temperature)}摄氏度。${w.advisories.map(a => a.description).join('')}照着提醒安排今天的活动，照顾好自己。`
+  if (!w.weatherAvailable) return '天气信息暂时不完整，出门前留意一下天气变化。'
   return `您好，${w.region}当前${w.condition}，气温约${Math.round(w.temperature)}摄氏度。外出前看看天气，合理安排今天的活动。`
 })
 function time(value) {
@@ -92,6 +88,5 @@ onUnmounted(() => clearInterval(timer))
 .weather-alert p { line-height: 1.8; overflow-wrap: anywhere; }
 .weather-companion { padding: 14px; background: var(--app-soft); border-radius: 14px; font-size: 17px; line-height: 1.8; }
 .weather-warning { color: #8b3028; }
-.weather-attribution { margin-top: 16px; color: var(--app-muted); font-size: 14px; overflow-wrap: anywhere; line-height: 1.7; }
 :global(html.high-contrast) .weather-alert { background: #fff; color: #000; border: 2px solid #000; }
 </style>

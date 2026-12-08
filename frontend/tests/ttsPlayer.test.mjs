@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { createRequire } from 'node:module'
-import { createTtsQueue } from '../src/utils/ttsQueue.mjs'
+import { createTtsQueue } from '../src/utils/ttsQueue.ts'
 const require = createRequire(import.meta.url)
 const vue = require('vue')
 const { parse, compileScript } = require('@vue/compiler-sfc')
@@ -17,8 +17,7 @@ const deferred = () => { let resolve; const promise = new Promise(r => { resolve
 function mount(generate) {
   const calls = []
   const sandbox = {
-    ...vue, AbortController, createTtsQueue, nativeSpeech: { available: () => false, stop() {} },
-    subscribeActivity: callback => { callback(true); return () => {} },
+    ...vue, _defineComponent: vue.defineComponent, AbortController, createTtsQueue,
     showToast() {}, useUserStore: () => vue.reactive({ userInfo: { voice: 'female' } }),
     mediaUrl: url => url,
     ttsSegments: async () => ({ data: { segments: ['第一句话。', '第二句话。'] } }),

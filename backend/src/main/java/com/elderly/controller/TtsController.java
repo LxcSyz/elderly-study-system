@@ -30,15 +30,11 @@ public class TtsController {
 
     private final TtsService ttsService;
     private final SysUserService sysUserService;
-    private final com.elderly.config.ChatTtsConfig chatTtsConfig;
 
     /** 获取全部语音包（个人中心切换音色用） */
     @GetMapping("/voices")
     public Result<Map<String, Object>> voices() {
-        boolean available = !"system".equalsIgnoreCase(chatTtsConfig.getMode());
-        return Result.success(Map.of("packs", TtsVoices.PACKS,
-                "generationAvailable", available,
-                "unavailableReason", available ? "" : "当前服务器使用已有录音与设备朗读模式，未启用外部 TTS 合成服务，因此无法生成所选音色。"));
+        return Result.success(Map.of("packs", TtsVoices.PACKS));
     }
 
     /**

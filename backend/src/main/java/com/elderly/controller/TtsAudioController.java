@@ -42,19 +42,6 @@ public class TtsAudioController {
 
     private final Path ttsDir;
 
-    @PostMapping("/prepared")
-    public Result<Map<String, String>> prepared(@RequestParam("text") String text,
-                                               @RequestParam("file") MultipartFile file) {
-        if (text == null || text.isBlank() || text.length() > 500)
-            throw new BizException("请填写对应朗读分句（最多500字）");
-        if (file == null || file.isEmpty() || file.getSize() > 20L * 1024 * 1024)
-            throw new BizException("请选择20MB以内的音频");
-        try {
-            String url = com.elderly.util.PreparedTtsAudio.store(ttsDir.getParent().toString(), text, file.getBytes());
-            return Result.success(Map.of("url", url, "key", com.elderly.util.PreparedTtsAudio.key(text)));
-        } catch (Exception e) { throw new BizException("关联音频失败：" + e.getMessage()); }
-    }
-
     public TtsAudioController(@Value("${upload.dir}") String uploadDir) {
         this.ttsDir = UploadPaths.resolve(uploadDir).resolve("tts");
     }

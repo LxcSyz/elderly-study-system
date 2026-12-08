@@ -62,17 +62,26 @@ public class TextClassifyTask implements AnalysisTask {
         StructType trainSchema = new StructType().add("title", DataTypes.StringType)
                 .add("category", DataTypes.StringType).add("seg", DataTypes.StringType);
         Dataset<Row> trainWords = spark.createDataFrame(uniqueTrain.javaRDD().mapPartitions(new DocumentSegmenter(0)), trainSchema)
-                .filter(length(col("seg")).gt(0)).withColumn("words", split(col("seg"), " "));
-        if (trainWords.select("category").distinct().count() < 2) return unknown(questions);
+                .filter(length(col("seg")).gt(0)).withColumn("words", split(col("seg"), " "))
+                .cache();
+        StringIndexerModel indexer;
+        CountVectorizerModel vectorizer;
+        IDFModel idf;
+        org.apache.spark.ml.classification.NaiveBayesModel model;
+        try {
+            if (trainWords.select("category").distinct().count() < 2) return unknown(questions);
 
-        StringIndexerModel indexer = new StringIndexer().setInputCol("category").setOutputCol("label").fit(trainWords);
-        // 显式训练词表，未见词不会哈希碰撞到已知业务词；词表只由训练标题生成。
-        CountVectorizerModel vectorizer = new CountVectorizer().setInputCol("words").setOutputCol("rawFeatures")
-                .setVocabSize(20000).setMinDF(1.0).fit(trainWords);
-        Dataset<Row> trainTf = vectorizer.transform(indexer.transform(trainWords));
-        IDFModel idf = new IDF().setInputCol("rawFeatures").setOutputCol("features").fit(trainTf);
-        org.apache.spark.ml.classification.NaiveBayesModel model = new NaiveBayes().setSmoothing(1.0)
-                .setModelType("multinomial").setFeaturesCol("features").setLabelCol("label").fit(idf.transform(trainTf));
+            indexer = new StringIndexer().setInputCol("category").setOutputCol("label").fit(trainWords);
+            // 显式训练词表，未见词不会哈希碰撞到已知业务词；词表只由训练标题生成。
+            vectorizer = new CountVectorizer().setInputCol("words").setOutputCol("rawFeatures")
+                    .setVocabSize(20000).setMinDF(1.0).fit(trainWords);
+            Dataset<Row> trainTf = vectorizer.transform(indexer.transform(trainWords));
+            idf = new IDF().setInputCol("rawFeatures").setOutputCol("features").fit(trainTf);
+            model = new NaiveBayes().setSmoothing(1.0)
+                    .setModelType("multinomial").setFeaturesCol("features").setLabelCol("label").fit(idf.transform(trainTf));
+        } finally {
+            trainWords.unpersist();
+        }
 
         StructType questionSchema = new StructType().add("id", DataTypes.LongType).add("province", DataTypes.StringType)
                 .add("question", DataTypes.StringType).add("seg", DataTypes.StringType);

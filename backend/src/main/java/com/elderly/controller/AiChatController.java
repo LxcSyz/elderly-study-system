@@ -28,11 +28,10 @@ public class AiChatController {
     /** 问答：审核FAQ优先，大模型/本地知识库兜底，返回 {answer, source} */
     @PostMapping("/chat")
     public Result<Map<String, String>> chat(@Valid @RequestBody AiChatDTO dto) {
-        ChatReply reply = aiChatService.chat(SecurityUtil.getCurrentUserId(), dto.getQuestion(), dto.getHistory());
+        ChatReply reply = aiChatService.chat(SecurityUtil.getCurrentUserId(), dto.getQuestion());
         Map<String, String> data = new LinkedHashMap<>();
         data.put("answer", reply.answer());
         data.put("source", reply.source());
-        data.put("notice", reply.notice());
         return Result.success(data);
     }
 }

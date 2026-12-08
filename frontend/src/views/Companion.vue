@@ -33,7 +33,10 @@
     </div>
 
     <div class="quick-actions">
-      <van-button type="primary" icon="chat-o" size="large" @click="router.push('/ai')">
+      <van-button type="primary" icon="chat-o" size="large" @click="router.push('/companion/chat')">
+        和小暖聊聊天
+      </van-button>
+      <van-button plain type="primary" icon="question-o" size="large" @click="router.push('/ai')">
         和 AI 助手聊聊天
       </van-button>
       <van-button plain type="primary" icon="clock-o" size="large" @click="router.push('/reminder')">
@@ -43,7 +46,7 @@
 
     <section class="tools-section" aria-labelledby="tools-title">
       <h2 id="tools-title" class="tools-title">实用工具</h2>
-      <p class="tools-description">学习、办事，点一下就能找到</p>
+      <p class="tools-description">学习、生活，点一下就能找到</p>
       <div class="tools-grid">
         <button v-for="tool in tools" :key="tool.path" type="button" class="tool-card" @click="router.push(tool.path)">
           <span class="tool-icon"><van-icon :name="tool.icon" /></span>
@@ -60,7 +63,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import TtsPlayer from '../components/TtsPlayer.vue'
@@ -72,7 +75,6 @@ const router = useRouter()
 const tools = [
   { title: '找课程', description: '学手机操作和生活技能', icon: 'play-circle-o', path: '/courses' },
   { title: '我的收藏', description: '复习收藏的课程', icon: 'star-o', path: '/favorites' },
-  { title: '便民服务', description: '查找办事入口和政策', icon: 'service-o', path: '/gov' },
   { title: '学习周报', description: '看看最近的学习收获', icon: 'chart-trending-o', path: '/brief' }
 ]
 const tip = ref({})

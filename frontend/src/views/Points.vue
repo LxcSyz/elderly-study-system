@@ -81,7 +81,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
@@ -106,7 +106,7 @@ const TYPE_NAMES = {
   COURSE: '课程学习',
   QA: '智能问答',
   EXCHANGE: '积分兑换',
-  ADMIN: '管理员调整'
+  ADMIN: '系统调整'
 }
 const typeName = (t) => TYPE_NAMES[t] || t || '积分变动'
 

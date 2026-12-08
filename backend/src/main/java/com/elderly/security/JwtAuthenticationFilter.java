@@ -1,5 +1,9 @@
 package com.elderly.security;
 
+import com.elderly.entity.SysRole;
+import com.elderly.entity.SysUser;
+import com.elderly.mapper.SysRoleMapper;
+import com.elderly.mapper.SysUserMapper;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -20,8 +24,8 @@ import java.util.List;
 
 /**
  * JWT 认证过滤器：解析 Authorization: Bearer xxx，
- * 将 userId 放入 principal、ROLE_{roleKey} 放入 authorities，
- * 供 @PreAuthorize("hasRole('ADMIN')") 使用
+ * 并校验用户当前启用状态与最新角色（禁用/删号/降权即时生效），
+ * 将 userId 放入 principal、ROLE_{roleKey} 放入 authorities。
  */
 @Slf4j
 @Component
@@ -29,6 +33,8 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final SysUserMapper sysUserMapper;
+    private final SysRoleMapper sysRoleMapper;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -39,8 +45,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtUtil.parseToken(header.substring(7));
                 Long userId = Long.valueOf(claims.getSubject());
-                String username = claims.get("username", String.class);
-                String roleKey = claims.get("role", String.class);
+                SysUser user = sysUserMapper.selectById(userId);
+                if (user == null || (user.getStatus() != null && user.getStatus() == 0)) {
+                    log.debug("JWT 对应用户不存在或已禁用: userId={}", userId);
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                String username = user.getUsername() != null ? user.getUsername() : claims.get("username", String.class);
+                SysRole role = user.getRoleId() == null ? null : sysRoleMapper.selectById(user.getRoleId());
+                String roleKey = role != null && role.getRoleKey() != null
+                        ? role.getRoleKey()
+                        : claims.get("role", String.class);
 
                 List<GrantedAuthority> authorities = new ArrayList<>();
                 if (roleKey != null && !roleKey.isEmpty()) {

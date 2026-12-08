@@ -23,6 +23,7 @@ import static org.apache.spark.sql.functions.explode;
 import static org.apache.spark.sql.functions.least;
 import static org.apache.spark.sql.functions.lit;
 import static org.apache.spark.sql.functions.max;
+import static org.apache.spark.sql.functions.min;
 import static org.apache.spark.sql.functions.round;
 import static org.apache.spark.sql.functions.row_number;
 import static org.apache.spark.sql.functions.sum;
@@ -35,7 +36,7 @@ import static org.apache.spark.sql.functions.when;
  *   停留时长 study_time 越长越偏好（封顶，避免极端值主导）。
  * ALS 隐式反馈（implicitPrefs）训练用户/课程隐向量 -> recommendForAllUsers 预测打分 ->
  * 排除已学课程 -> 每用户 Top5，关联课程标题输出。
- * 输出 als_recommend: user_id, course_id, title, score
+ * 输出 als_recommend: user_id, course_id, title, score（分数按用户归一化到 0-1）
  */
 public class AlsRecommendTask implements AnalysisTask {
 
@@ -76,33 +77,52 @@ public class AlsRecommendTask implements AnalysisTask {
                                 .plus(least(col("study_time"), lit(DWELL_CAP_MIN))
                                         .divide(DWELL_CAP_MIN).multiply(1.5)))
                 .select("user_id", "course_id", "rating")
-                ;
+                .cache();
 
-        if (ratings.count() == 0) {
-            throw new IllegalStateException("暂无学习记录，无法生成 ALS 推荐");
+        ALSModel model;
+        try {
+            if (ratings.count() == 0) {
+                throw new IllegalStateException("暂无学习记录，无法生成 ALS 推荐");
+            }
+
+            // 2. ALS 隐式反馈矩阵分解（implicitPrefs：rating 作为置信度/偏好强度）
+            ALS als = new ALS()
+                    .setRank(10)
+                    .setMaxIter(10)
+                    .setRegParam(0.1)
+                    .setAlpha(1.0)
+                    .setImplicitPrefs(true)
+                    .setColdStartStrategy("drop")
+                    .setUserCol("user_id")
+                    .setItemCol("course_id")
+                    .setRatingCol("rating")
+                    .setSeed(42L);
+            model = als.fit(ratings);
+        } finally {
+            ratings.unpersist();
         }
 
-        // 2. ALS 隐式反馈矩阵分解（implicitPrefs：rating 作为置信度/偏好强度）
-        ALS als = new ALS()
-                .setRank(10)
-                .setMaxIter(10)
-                .setRegParam(0.1)
-                .setAlpha(1.0)
-                .setImplicitPrefs(true)
-                .setColdStartStrategy("drop")
-                .setUserCol("user_id")
-                .setItemCol("course_id")
-                .setRatingCol("rating")
-                .setSeed(42L);
-        ALSModel model = als.fit(ratings);
-
-        // 3. 为所有用户生成候选推荐并展开（recommendations: array<struct<course_id, rating>>）
-        int candidateCount = Math.toIntExact(model.itemFactors().count());
-        Dataset<Row> candidates = model.recommendForAllUsers(candidateCount)
-                .select(col("user_id"), explode(col("recommendations")).as("rec"))
-                .select(col("user_id"),
-                        col("rec.course_id").as("course_id"),
-                        col("rec.rating").as("score"));
+        // 3. 按所需候选量分桶：已接触数 + 无效目录数 + TOP_N 足以保留过滤后的 Top5。
+        // 避免对所有用户展开完整目录；仅重度用户需要较大的候选桶。
+        int itemCount = Math.toIntExact(model.itemFactors().count());
+        long validItems = model.itemFactors().select(col("id").cast("long").as("course_id"))
+                .join(course.select(col("id").as("course_id")), "course_id").count();
+        long invalidItems = itemCount - validItems;
+        Dataset<Row> budgets = logs.select("user_id", "course_id").distinct().groupBy("user_id")
+                .agg(count(lit(1)).as("seen_count"))
+                .withColumn("candidate_count", org.apache.spark.sql.functions.least(lit(itemCount),
+                        org.apache.spark.sql.functions.pow(lit(2), org.apache.spark.sql.functions.ceil(
+                                org.apache.spark.sql.functions.log2(col("seen_count").plus(invalidItems + TOP_N)))))
+                        .cast("int"));
+        Dataset<Row> candidates = null;
+        for (Row bucket : budgets.select("candidate_count").distinct().collectAsList()) {
+            int candidateCount = bucket.getInt(0);
+            Dataset<Row> users = budgets.filter(col("candidate_count").equalTo(candidateCount)).select("user_id");
+            Dataset<Row> batch = model.recommendForUserSubset(users, candidateCount)
+                    .select(col("user_id"), explode(col("recommendations")).as("rec"))
+                    .select(col("user_id"), col("rec.course_id").as("course_id"), col("rec.rating").as("score"));
+            candidates = candidates == null ? batch : candidates.unionByName(batch);
+        }
 
         // 4. 排除已学课程（有过学习记录即不再推荐）
         Dataset<Row> learned = logs.select("user_id", "course_id").distinct();
@@ -112,18 +132,29 @@ public class AlsRecommendTask implements AnalysisTask {
                         "left_anti")
                 .select(candidates.col("user_id"), candidates.col("course_id"), candidates.col("score"));
 
-        // 5. 每用户 TopN + 关联课程标题
+        // 5. 每用户 TopN
         fresh = fresh.join(course.select(col("id").as("course_id")), "course_id");
         WindowSpec w = Window.partitionBy("user_id").orderBy(col("score").desc(), col("course_id").asc());
         Dataset<Row> topN = fresh
                 .withColumn("rn", row_number().over(w))
                 .filter(col("rn").leq(TOP_N));
-        Dataset<Row> out = topN.as("n")
+
+        // 6. ALS 原始预测分可为负，按用户 min-max 归一化到 0-1，与 ItemCF 口径一致。
+        //    只做组内缩放，不改变推荐排序，也不跨用户比较。
+        WindowSpec uw = Window.partitionBy("user_id");
+        Dataset<Row> normalized = topN
+                .withColumn("min_score", min(col("score")).over(uw))
+                .withColumn("max_score", max(col("score")).over(uw))
+                .withColumn("score_norm",
+                        when(col("max_score").equalTo(col("min_score")), 1.0)
+                                .otherwise(col("score").minus(col("min_score"))
+                                        .divide(col("max_score").minus(col("min_score")))));
+        Dataset<Row> out = normalized.as("n")
                 .join(course.as("catalog"), col("n.course_id").equalTo(col("catalog.id")))
                 .select(col("n.user_id").as("user_id"),
                         col("n.course_id").as("course_id"),
                         col("catalog.title").as("title"),
-                        round(col("n.score"), 4).as("score"))
+                        round(col("n.score_norm"), 4).as("score"))
                 .orderBy(col("user_id").asc(), col("score").desc());
 
         return out;

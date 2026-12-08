@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveApiOrigin } from '../src/utils/api-origin.mjs'
+import { resolveApiOrigin } from '../src/utils/api-origin.ts'
 
 test('web uses same-origin and native requires an explicit server', () => {
   assert.equal(resolveApiOrigin('', false), '')

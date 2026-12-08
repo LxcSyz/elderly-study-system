@@ -1,6 +1,6 @@
 # 服务器部署与配置
 
-本文说明通用部署模板；最初准备模板时仅在独立临时 MySQL 中验证初始化和权限。之后已有试用服务器部署，见 [云端部署记录](cloud-deployment-2026-11-03.md)；历史记录不代表当前在线状态。首次部署按 [first-deployment.md](first-deployment.md) 执行，实际环境仍需账号创建、凭据轮换、证书配置与恢复演练。
+已准备生产配置和部署模板，并在独立临时 MySQL 中验证初始化和权限；没有连接或修改目标服务器、API 控制台或域名。首次部署按 [first-deployment.md](first-deployment.md) 执行，实际环境仍需账号创建、凭据轮换、证书配置与恢复演练。
 
 ## 开发与生产隔离
 
@@ -34,7 +34,7 @@
 1. 由 DBA 参考 `deploy/mysql-users.sql.example` 创建业务账号（仅 CRUD）、迁移账号（限定 elderly_study 库内 DDL/例程权限）和备份账号。先替换三处随机密码占位符，模板不会自动执行。远程数据库按真实来源限制账号 host，不使用 `%`。
 2. 填写 `deploy/backend.env.example`，复制到 `/etc/elderly-study/backend.env`，设为 `root:root 0600`。不要把新值提交。JWT 可使用 `openssl rand -hex 32` 生成并直接写入私有文件。示例文件由 systemd 读取，不会因放在仓库里自动生效。
 3. 默认由 Flyway 使用独立迁移账号更新 schema；业务连接池仍使用 `elderly_app`。若迁移由独立发布流程执行，设置 `DB_MIGRATIONS_ENABLED=false`，可不提供迁移凭据。
-4. 已补齐 `V1__base_schema.sql`：17张基础表、角色/菜单/分类及17门基础课程目录，后续迁移补全课程内容与其余表。新空库由 Flyway 从 V1 顺序执行到当前源码最新迁移（本次核对为 V27），不需要导入开发库。V1 不创建用户，也不导入学习日志、问答或分析结果。已有 baseline(version=1) 的库会跳过 V1；其他已有库必须核验结构后再显式 baseline，生产不自动接受未知结构。不要直接复制旧库的模拟用户或测试记录。
+4. 已补齐 `V1__base_schema.sql`：17张基础表、角色/菜单/分类及17门基础课程目录，后续迁移补全课程内容与其余表。新空库由 Flyway 从 V1 顺序执行到 V24，不需要导入开发库。V1 不创建用户，也不导入学习日志、问答或分析结果。已有 baseline(version=1) 的库会跳过 V1；其他已有库必须核验结构后再显式 baseline，生产不自动接受未知结构。不要直接复制旧库的模拟用户或测试记录。
 5. 已在隔离 MySQL8 中演练空库全部迁移、业务账号 CRUD/禁止 DDL、首次管理员创建和旧版 baseline 升级。`DatabaseInitializationMySqlTest` 只接受显式指定的临时数据目录及非3306端口，拒绝在已有业务表上执行；它不会修改开发库。
 
 ### 首次管理员
@@ -44,8 +44,7 @@ V1 不预置管理员密码。第一次生产启动前，在私有 `backend.env`
 ```text
 BOOTSTRAP_ADMIN_ENABLED=true
 BOOTSTRAP_ADMIN_USERNAME=自行选择的管理员用户名
-# 填入自行生成的至少12字符随机密码
-BOOTSTRAP_ADMIN_PASSWORD=
+BOOTSTRAP_ADMIN_PASSWORD=自行生成的至少12字符随机密码
 ```
 
 用户名为3-50位字母、数字或下划线；密码UTF-8编码不超过72字节。初始化只在不存在管理员时执行，保存 BCrypt 哈希；已有管理员时不会修改任何密码，也不会把同名普通用户提升为管理员。首次登录验证后改为 `BOOTSTRAP_ADMIN_ENABLED=false`，删除该用户名/密码配置值并重启。

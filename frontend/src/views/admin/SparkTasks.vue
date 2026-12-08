@@ -7,7 +7,7 @@
         ▶ 一键运行全部 8 个任务
       </van-button>
       <van-button size="small" round plain icon="replay" @click="loadTasks">刷新状态</van-button>
-      <span class="mode-hint">按服务器配置执行 · 全批次共用数据快照 · 默认最近 90 天真实数据，模拟数据单独分析</span>
+      <span class="mode-hint">YARN 集群 · 全批次共用数据快照 · 默认最近 90 天真实数据，模拟数据单独分析</span>
     </div>
 
     <div class="task-table-wrap">
@@ -84,7 +84,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { getTaskList, runAnalysisTask, runAllAnalyses, getAnalysisProgress } from '../../api/analysis'
@@ -123,7 +123,7 @@ const loadTasks = async () => {
 // 单独运行一个任务
 const runOne = async (t) => {
   try {
-    await showConfirmDialog({ title: `运行「${t.taskName}」`, message: '将导出独立快照并执行分析任务，可能需要数分钟，确认执行？' })
+    await showConfirmDialog({ title: `运行「${t.taskName}」`, message: '将导出独立快照并提交 YARN 集群，可能需要数分钟，确认执行？' })
   } catch {
     return
   }

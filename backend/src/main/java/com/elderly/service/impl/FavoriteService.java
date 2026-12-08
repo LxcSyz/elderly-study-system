@@ -10,9 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
-import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -58,10 +58,25 @@ public class FavoriteService {
         return count != null && count > 0;
     }
 
-    public Set<Long> favoriteIds(Long userId, Collection<Long> courseIds) {
-        if (userId == null || courseIds.isEmpty()) return Set.of();
-        return favoriteMapper.selectList(new QueryWrapper<CourseFavorite>().eq("user_id", userId)
-                .in("course_id", courseIds)).stream().map(CourseFavorite::getCourseId).collect(Collectors.toSet());
+    /** 批量查询用户已收藏的课程 ID 集合，避免分页列表 N+1 查询 */
+    public Set<Long> favoriteCourseIds(Long userId, Collection<Long> courseIds) {
+        if (userId == null || courseIds == null || courseIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return favoriteMapper.selectList(new QueryWrapper<CourseFavorite>()
+                        .eq("user_id", userId)
+                        .in("course_id", courseIds))
+                .stream()
+                .map(CourseFavorite::getCourseId)
+                .collect(Collectors.toSet());
+    }
+
+    /** 删除课程时清理所有关联收藏 */
+    public void removeByCourseId(Long courseId) {
+        if (courseId == null) {
+            return;
+        }
+        favoriteMapper.delete(new QueryWrapper<CourseFavorite>().eq("course_id", courseId));
     }
 
     /** 我的收藏课程列表（按收藏时间倒序，仅保留上架课程） */

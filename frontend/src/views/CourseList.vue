@@ -1,6 +1,6 @@
 <template>
   <div class="course-list-page">
-    <van-nav-bar title="全部课程" right-text="刷新" @click-right="refresh" />
+    <van-nav-bar title="全部课程" />
 
     <!-- 分类筛选 -->
     <van-dropdown-menu>
@@ -10,7 +10,9 @@
     <!-- 课程分页列表（上拉加载） -->
     <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多课程了" @load="onLoad">
       <div class="course-card" v-for="item in list" :key="item.id" @click="router.push(`/course/${item.id}`)">
-        <CourseCover class="course-cover" :src="item.cover" :title="item.title" />
+        <div class="course-cover" :style="coverStyle(item)">
+          <span v-if="!item.cover" class="cover-emoji">📖</span>
+        </div>
         <div class="course-info">
           <div class="course-title">{{ item.title }}</div>
           <div class="course-intro">{{ item.intro }}</div>
@@ -33,13 +35,12 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getCourseList } from '../api/course'
 import { getCategoryList } from '../api/category'
 import { useUserStore } from '../store/user'
-import CourseCover from '../components/CourseCover.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,21 +51,23 @@ const page = ref(1)
 const pageSize = 10
 const loading = ref(false)
 const finished = ref(false)
-let generation = 0
 
 // 分类筛选（0=全部）
 const filterCid = ref(Number(route.query.cid) || 0)
 const categoryOptions = ref([{ text: '全部分类', value: 0 }])
 
+const coverStyle = (item) =>
+  item.cover
+    ? { backgroundImage: `url(${item.cover})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : {}
+
 const onLoad = async () => {
-  const requestGeneration = generation
   try {
-    const params = { page: page.value, size: pageSize }
+    const params = { page: page.value, size: pageSize, status: 1 }
     if (store.userInfo?.province) params.province = store.userInfo.province
     if (store.userInfo?.city) params.city = store.userInfo.city
     if (filterCid.value) params.categoryId = filterCid.value
     const res = await getCourseList(params)
-    if (requestGeneration !== generation) return
     const data = res.data || {}
     const rows = data.list || data.records || (Array.isArray(data) ? data : [])
     const total = Number(data.total ?? rows.length)
@@ -72,16 +75,14 @@ const onLoad = async () => {
     else list.value = list.value.concat(rows)
     page.value += 1
     loading.value = false
-    if (rows.length === 0 || list.value.length >= total) finished.value = true
+    if (list.value.length >= total) finished.value = true
   } catch (e) {
-    if (requestGeneration !== generation) return
     loading.value = false
     finished.value = true
   }
 }
 
 const refresh = () => {
-  generation++
   page.value = 1
   list.value = []
   finished.value = false

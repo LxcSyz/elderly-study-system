@@ -64,6 +64,22 @@ public class AnalysisServiceImpl implements AnalysisService {
     private final com.elderly.config.SparkConfig sparkConfig;
 
 
+    /** 全部分析任务的中文名（与 runAll 中 tasks 顺序一致） */
+    private static final String[] TASK_NAMES = {"学习人群聚类", "课程热度排行", "学习趋势分析", "关联规则挖掘", "问答热点词频", "Item-CF推荐", "ALS推荐", "问答文本分类"};
+
+    /** 任务目录元数据：{task 标识, 中文名, 说明}（顺序与 TASK_NAMES 一致） */
+    private static final String[][] TASK_META = {
+            {"kmeans", "学习人群聚类", "按活跃天数、日均累计分钟和用户课程完成率划分相对活跃组；提供轮廓系数"},
+            {"course_hot", "课程热度排行", "按课程独立学习用户排行；分类占比是用户分类参与次数分布"},
+            {"study_trend", "学习趋势分析", "按日期汇总独立活跃人数与增量学习分钟"},
+            {"fp_growth", "关联规则挖掘", "FP-Growth 算法挖掘课程共学关联（支持度/置信度/提升度）"},
+            {"word_freq", "问答热点词频", "jieba 分词 + 停用词过滤，统计 AI 问答高频热点词"},
+            {"item_cf", "Item-CF 推荐", "物品协同过滤（评分归一化），生成个性化课程推荐"},
+            {"als_recommend", "ALS 矩阵分解推荐", "ALS 隐语义模型用户-课程协同过滤推荐"},
+            {"text_classify", "问答文本分类", "TF-IDF + 朴素贝叶斯，按地区×业务双维度分类 AI 问答"}
+    };
+
+    /** 进度追踪（runAll 写入，前端轮询读取） */
     private final Map<String, Object> analysisProgress = new ConcurrentHashMap<>();
 
     // ---------------- K-Means 聚类 ----------------
@@ -217,7 +233,9 @@ public class AnalysisServiceImpl implements AnalysisService {
     }
 
     private List<Map<String, Object>> runBatch() {
-        List<AnalysisTaskType> tasks = Arrays.asList(AnalysisTaskType.values());
+        List<String> tasks = Arrays.asList(
+                "kmeans", "course_hot", "study_trend", "fp_growth", "word_freq", "item_cf", "als_recommend",
+                "text_classify");
         // 重置进度
         analysisProgress.put("running", true);
         analysisProgress.put("total", tasks.size());
@@ -227,34 +245,37 @@ public class AnalysisServiceImpl implements AnalysisService {
         analysisProgress.put("runId", taskRunner.snapshotId());
 
         List<Map<String, Object>> results = new ArrayList<>();
-        for (int i = 0; i < tasks.size(); i++) {
-            String t = tasks.get(i).key;
-            analysisProgress.put("current", i);
-            analysisProgress.put("taskName", tasks.get(i).title);
+        try {
+            for (int i = 0; i < tasks.size(); i++) {
+                String t = tasks.get(i);
+                analysisProgress.put("current", i);
+                analysisProgress.put("taskName", TASK_NAMES[i]);
 
-            Map<String, Object> r = new LinkedHashMap<>();
-            r.put("task", t);
-            r.put("runId", taskRunner.snapshotId());
-            long start = System.currentTimeMillis();
-            try {
-                runOne(t);
-                r.put("success", true);
-                String elapsed = "成功，耗时 " + (System.currentTimeMillis() - start) / 1000 + " 秒";
-                r.put("message", elapsed);
-                analysisProgress.put("message", tasks.get(i).title + " " + elapsed);
-            } catch (Exception e) {
-                log.error("分析任务 {} 失败", t, e);
-                r.put("success", false);
-                r.put("message", e.getMessage());
-                analysisProgress.put("message", tasks.get(i).title + " 失败: " + e.getMessage());
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("task", t);
+                r.put("runId", taskRunner.snapshotId());
+                long start = System.currentTimeMillis();
+                try {
+                    runOne(t);
+                    r.put("success", true);
+                    String elapsed = "成功，耗时 " + (System.currentTimeMillis() - start) / 1000 + " 秒";
+                    r.put("message", elapsed);
+                    analysisProgress.put("message", TASK_NAMES[i] + " " + elapsed);
+                } catch (Exception e) {
+                    log.error("分析任务 {} 失败", t, e);
+                    r.put("success", false);
+                    r.put("message", e.getMessage());
+                    analysisProgress.put("message", TASK_NAMES[i] + " 失败: " + e.getMessage());
+                }
+                results.add(r);
             }
-            results.add(r);
+            analysisProgress.put("current", tasks.size());
+            long failures = results.stream().filter(r -> Boolean.FALSE.equals(r.get("success"))).count();
+            analysisProgress.put("taskName", failures == 0 ? "全部成功" : "存在失败任务");
+            analysisProgress.put("message", "成功 " + (tasks.size() - failures) + " 个，失败 " + failures + " 个；失败任务保留原结果");
+        } finally {
+            analysisProgress.put("running", false);
         }
-        analysisProgress.put("running", false);
-        analysisProgress.put("current", tasks.size());
-        long failures = results.stream().filter(r -> Boolean.FALSE.equals(r.get("success"))).count();
-        analysisProgress.put("taskName", failures == 0 ? "全部成功" : "存在失败任务");
-        analysisProgress.put("message", "成功 " + (tasks.size() - failures) + " 个，失败 " + failures + " 个；失败任务保留原结果");
         return results;
     }
 
@@ -262,7 +283,7 @@ public class AnalysisServiceImpl implements AnalysisService {
     public Map<String, Object> getProgress() {
         Map<String, Object> snapshot = new HashMap<>(analysisProgress);
         snapshot.putIfAbsent("running", false);
-        snapshot.putIfAbsent("total", AnalysisTaskType.values().length);
+        snapshot.putIfAbsent("total", 8);
         snapshot.putIfAbsent("current", 0);
         snapshot.putIfAbsent("taskName", "");
         snapshot.putIfAbsent("message", "");
@@ -275,7 +296,10 @@ public class AnalysisServiceImpl implements AnalysisService {
     }
 
     private Map<String, Object> runSingleInSnapshot(String task) {
-        boolean valid = Arrays.stream(AnalysisTaskType.values()).anyMatch(type -> type.key.equals(task));
+        boolean valid = false;
+        for (String[] meta : TASK_META) {
+            if (meta[0].equals(task)) { valid = true; break; }
+        }
         if (!valid) throw new BizException("未知分析任务: " + task);
 
         Map<String, Object> r = new LinkedHashMap<>();
@@ -298,16 +322,16 @@ public class AnalysisServiceImpl implements AnalysisService {
     @SuppressWarnings({"rawtypes", "unchecked"})
     public List<Map<String, Object>> getTaskCatalog() {
         List<Map<String, Object>> list = new ArrayList<>();
-        for (AnalysisTaskType meta : AnalysisTaskType.values()) {
+        for (String[] meta : TASK_META) {
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("task", meta.key);
-            item.put("taskName", meta.title);
-            item.put("description", meta.description);
+            item.put("task", meta[0]);
+            item.put("taskName", meta[1]);
+            item.put("description", meta[2]);
 
             Object resultCount = 0;
             Object lastRunTime = null;
             @SuppressWarnings("rawtypes")
-            BaseMapper mapper = mapperOf(meta.key);
+            BaseMapper mapper = mapperOf(meta[0]);
             if (mapper != null) {
                 List<Map<String, Object>> stat = mapper.selectMaps(
                         new QueryWrapper<>().select("COUNT(*) AS cnt, MAX(create_time) AS last_time"));
@@ -319,7 +343,7 @@ public class AnalysisServiceImpl implements AnalysisService {
             item.put("resultCount", resultCount);
             item.put("lastRunTime", lastRunTime);
             List<Map<String, Object>> metrics = jdbc.queryForList(
-                    "SELECT run_id AS runId,data_scope AS dataScope,metric,value,samples,status,detail,create_time AS createTime FROM analysis_model_metric WHERE task = ? ORDER BY id", meta.key);
+                    "SELECT run_id AS runId,data_scope AS dataScope,metric,value,samples,status,detail,create_time AS createTime FROM analysis_model_metric WHERE task = ? ORDER BY id", meta[0]);
             item.put("metrics", metrics);
             if (!metrics.isEmpty()) item.put("lastRunTime", metrics.get(0).get("createTime"));
             list.add(item);
@@ -329,43 +353,43 @@ public class AnalysisServiceImpl implements AnalysisService {
 
     @SuppressWarnings("rawtypes")
     private BaseMapper mapperOf(String task) {
-        switch (AnalysisTaskType.fromKey(task)) {
-            case KMEANS: return analysisResultMapper;
-            case COURSE_HOT: return courseHotMapper;
-            case STUDY_TREND: return trendMapper;
-            case FP_GROWTH: return ruleMapper;
-            case WORD_FREQ: return wordFreqMapper;
-            case ITEM_CF: return recommendMapper;
-            case ALS_RECOMMEND: return recommendAlsMapper;
-            case TEXT_CLASSIFY: return textClassifyMapper;
+        switch (task) {
+            case "kmeans": return analysisResultMapper;
+            case "course_hot": return courseHotMapper;
+            case "study_trend": return trendMapper;
+            case "fp_growth": return ruleMapper;
+            case "word_freq": return wordFreqMapper;
+            case "item_cf": return recommendMapper;
+            case "als_recommend": return recommendAlsMapper;
+            case "text_classify": return textClassifyMapper;
             default: return null;
         }
     }
 
     private void runOne(String task) {
-        switch (AnalysisTaskType.fromKey(task)) {
-            case KMEANS:
+        switch (task) {
+            case "kmeans":
                 runCluster();
                 break;
-            case COURSE_HOT:
+            case "course_hot":
                 runCourseHot();
                 break;
-            case STUDY_TREND:
+            case "study_trend":
                 runStudyTrend();
                 break;
-            case FP_GROWTH:
+            case "fp_growth":
                 runAssociation();
                 break;
-            case WORD_FREQ:
+            case "word_freq":
                 runWordFreq();
                 break;
-            case ITEM_CF:
+            case "item_cf":
                 runRecommend();
                 break;
-            case ALS_RECOMMEND:
+            case "als_recommend":
                 runAlsRecommend();
                 break;
-            case TEXT_CLASSIFY:
+            case "text_classify":
                 runTextClassify();
                 break;
             default:

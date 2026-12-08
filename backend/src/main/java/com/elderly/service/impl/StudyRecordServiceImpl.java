@@ -22,8 +22,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * 学习记录服务实现
@@ -111,9 +109,6 @@ public class StudyRecordServiceImpl implements StudyRecordService {
                         .eq("user_id", userId)
                         .groupBy("course_id")
                         .orderByDesc("last_study_time"));
-        List<Long> ids = rows.stream().map(row -> asLong(row.get("course_id"))).filter(java.util.Objects::nonNull).distinct().toList();
-        Map<Long, CourseInfo> courses = ids.isEmpty() ? Map.of() : courseInfoMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(CourseInfo::getId, Function.identity()));
         List<StudyRecord> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             StudyRecord record = new StudyRecord();
@@ -128,7 +123,7 @@ public class StudyRecordServiceImpl implements StudyRecordService {
             } else if (lastTime instanceof java.sql.Timestamp) {
                 record.setLastStudyTime(((java.sql.Timestamp) lastTime).toLocalDateTime());
             }
-            CourseInfo course = courses.get(record.getCourseId());
+            CourseInfo course = courseInfoMapper.selectById(record.getCourseId());
             if (course != null) {
                 record.setCourseTitle(course.getTitle());
                 record.setCover(course.getCover());
@@ -154,11 +149,8 @@ public class StudyRecordServiceImpl implements StudyRecordService {
         List<StudyLog> logs = studyLogMapper.selectList(
                 new QueryWrapper<StudyLog>().eq("user_id", userId)
                         .orderByDesc("id").last("LIMIT 200"));
-        List<Long> ids = logs.stream().map(StudyLog::getCourseId).filter(java.util.Objects::nonNull).distinct().toList();
-        Map<Long, CourseInfo> courses = ids.isEmpty() ? Map.of() : courseInfoMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(CourseInfo::getId, Function.identity()));
         for (StudyLog log : logs) {
-            CourseInfo course = courses.get(log.getCourseId());
+            CourseInfo course = courseInfoMapper.selectById(log.getCourseId());
             if (course != null) {
                 log.setCourseTitle(course.getTitle());
             }
@@ -183,9 +175,6 @@ public class StudyRecordServiceImpl implements StudyRecordService {
                         .eq("course_id", courseId)
                         .groupBy("user_id")
                         .orderByDesc("last_study_time"));
-        List<Long> ids = rows.stream().map(row -> asLong(row.get("user_id"))).filter(java.util.Objects::nonNull).distinct().toList();
-        Map<Long, SysUser> users = ids.isEmpty() ? Map.of() : sysUserMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(SysUser::getId, Function.identity()));
         List<StudyRecord> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             StudyRecord record = new StudyRecord();
@@ -201,7 +190,7 @@ public class StudyRecordServiceImpl implements StudyRecordService {
                 record.setLastStudyTime(((java.sql.Timestamp) lastTime).toLocalDateTime());
             }
             // 填充用户昵称
-            SysUser user = users.get(record.getUserId());
+            SysUser user = sysUserMapper.selectById(record.getUserId());
             if (user != null) {
                 record.setUserName(user.getNickname() != null ? user.getNickname() : user.getUsername());
             }

@@ -5,6 +5,29 @@
     <van-tabs v-model:active="activeTab" sticky>
       <!-- ============ Tab1：陪伴话术 ============ -->
       <van-tab title="陪伴话术">
+        <!-- AI 陪伴人设提示词：决定老人端聊天时 DeepSeek 的说话风格 -->
+        <div class="prompt-card">
+          <div class="prompt-head">
+            <span class="prompt-title">🤍 AI 陪伴人设提示词</span>
+            <van-tag plain type="success">DeepSeek 陪聊</van-tag>
+          </div>
+          <p class="prompt-tip">
+            老人端「和小暖聊聊天」按这段提示词调用 DeepSeek 生成温柔回复。下方话术用于未配置 AI 密钥时的兜底和快捷话题。
+          </p>
+          <van-field
+            v-model="promptText"
+            type="textarea"
+            rows="7"
+            autosize
+            placeholder="请输入陪伴人设与说话风格，例如：你叫小暖，用大白话温柔地陪老人说话…"
+          />
+          <div class="prompt-actions">
+            <span class="prompt-count">{{ promptText.length }} 字</span>
+            <van-button size="small" plain @click="resetPrompt">恢复默认</van-button>
+            <van-button size="small" type="primary" :loading="promptSaving" @click="savePromptText">保存提示词</van-button>
+          </div>
+        </div>
+
         <div class="filter-bar">
           <van-field v-model="sceneFilter" label="场景" placeholder="GREETING/FESTIVAL/ENCOURAGE/RECOMMEND" style="flex:1" clearable />
           <van-button size="small" type="primary" @click="load">查询</van-button>
@@ -120,10 +143,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
-import { getAdminCompanionList, saveCompanion, deleteCompanion } from '../../api/companion'
+import { getAdminCompanionList, saveCompanion, deleteCompanion, getCompanionPrompt, saveCompanionPrompt } from '../../api/companion'
 import { adminListTemplates, adminSaveTemplate, adminDeleteTemplate } from '../../api/reminder'
 
 const SCENE = { GREETING: '日常问候', FESTIVAL: '节日祝福', ENCOURAGE: '学习鼓励', RECOMMEND: '课程推荐' }
@@ -134,6 +157,32 @@ const weekOptions = [
 ]
 
 const activeTab = ref(0)
+
+// ---------------- AI 陪伴人设提示词 ----------------
+const promptText = ref('')
+const defaultPrompt = ref('')
+const promptSaving = ref(false)
+
+const loadPrompt = async () => {
+  try {
+    const res = await getCompanionPrompt()
+    promptText.value = res.data?.prompt || ''
+    defaultPrompt.value = res.data?.defaultPrompt || ''
+  } catch (e) { /* 拦截器已提示 */ }
+}
+const resetPrompt = () => {
+  if (!defaultPrompt.value) { showToast('默认提示词加载中，请稍后再试'); return }
+  promptText.value = defaultPrompt.value
+}
+const savePromptText = async () => {
+  promptSaving.value = true
+  try {
+    await saveCompanionPrompt(promptText.value)
+    showToast('提示词已保存，老人端陪聊立即生效')
+  } catch (e) { /* 拦截器已提示 */ } finally {
+    promptSaving.value = false
+  }
+}
 
 // ---------------- 陪伴话术 ----------------
 const list = ref([])
@@ -263,10 +312,49 @@ const removeTpl = async (t) => {
   } catch (e) { /* 拦截器已提示 */ }
 }
 
-onMounted(() => { load(); loadTpl() })
+onMounted(() => { loadPrompt(); load(); loadTpl() })
 </script>
 
 <style scoped>
+.prompt-card {
+  margin-bottom: 12px;
+  padding: 14px;
+  background: #f6fbf7;
+  border: 1px solid #d7ecdd;
+  border-radius: 12px;
+}
+.prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.prompt-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #15803d;
+}
+.prompt-tip {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #5b6f62;
+}
+.prompt-card :deep(.van-field) {
+  background: #fff;
+  border-radius: 8px;
+}
+.prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.prompt-count {
+  flex: 1;
+  font-size: 12px;
+  color: #8a9a8f;
+}
 .filter-bar {
   display: flex;
   gap: 8px;

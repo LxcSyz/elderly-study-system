@@ -3,7 +3,9 @@ package com.elderly.controller;
 import com.elderly.common.BizException;
 import com.elderly.common.Result;
 import com.elderly.common.SecurityUtil;
+import com.elderly.entity.SysRole;
 import com.elderly.entity.SysUser;
+import com.elderly.mapper.SysRoleMapper;
 import com.elderly.mapper.SysUserMapper;
 import com.elderly.service.SysUserService;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class ProfileController {
 
     private final SysUserService sysUserService;
     private final SysUserMapper sysUserMapper;
+    private final SysRoleMapper sysRoleMapper;
 
     private Long userId() {
         Long id = SecurityUtil.getCurrentUserId();
@@ -43,6 +46,14 @@ public class ProfileController {
             throw new BizException("用户不存在");
         }
         user.setPassword(null);
+        // 补齐角色名称与标识，供个人中心展示
+        if (user.getRoleId() != null) {
+            SysRole role = sysRoleMapper.selectById(user.getRoleId());
+            if (role != null) {
+                user.setRoleName(role.getRoleName());
+                user.setRoleKey(role.getRoleKey());
+            }
+        }
         return Result.success(user);
     }
 

@@ -14,26 +14,6 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class TtsPrewarmServiceTest {
-    @Test void preparedOnlyModeRejectsGenerationBeforeReadingContentOrQueuingJobs() {
-        var courses = mock(CourseInfoMapper.class);
-        var tts = mock(TtsService.class);
-        var config = new ChatTtsConfig();
-        config.setMode("system");
-        config.setStartupWarmup(true);
-        config.setPrewarmOnStartup(true);
-        var service = new TtsPrewarmService(courses, null, null, null, null, tts, null, config);
-        try {
-            assertEquals(false, service.progress().get("generationAvailable"));
-            assertTrue(service.progress().get("unavailableReason").toString().contains("未启用语音合成"));
-            assertThrows(com.elderly.common.BizException.class, () -> service.start("all"));
-            service.onReady();
-            assertFalse(service.isRunning());
-            assertEquals(0, service.progress().get("total"));
-            verifyNoInteractions(courses, tts);
-            config.setMode("http");
-            assertEquals(true, service.progress().get("generationAvailable"));
-        } finally { service.shutdown(); }
-    }
     @Test void startupRetriesWhileIndependentModelIsStillLoading() {
         var tts = mock(TtsService.class);
         var config = new ChatTtsConfig();

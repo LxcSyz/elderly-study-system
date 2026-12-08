@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -26,9 +27,12 @@ public class CategoryController {
 
     private final CourseService courseService;
 
-    /** 分类树 */
+    /** 分类列表：默认返回分类树，flat=true 时返回含子类的扁平列表（管理端选择/展示用） */
     @GetMapping("/list")
-    public Result<List<CourseCategory>> list() {
+    public Result<List<CourseCategory>> list(@RequestParam(required = false) Boolean flat) {
+        if (Boolean.TRUE.equals(flat)) {
+            return Result.success(courseService.listAllCategories());
+        }
         return Result.success(courseService.listCategoryTree());
     }
 
@@ -58,7 +62,7 @@ public class CategoryController {
 
     /**
      * 一键自动分类：基于课程标题/简介关键词匹配，将课程归入对应分类。
-     * 按 course-category-rules.json 中的分类名称路径匹配，不依赖分类主键。
+     * 需先执行 init_categories.sql 预置分类，否则无法匹配。
      */
     @PostMapping("/auto-categorize")
     @PreAuthorize("hasAnyRole('ADMIN','COURSE_MANAGER')")

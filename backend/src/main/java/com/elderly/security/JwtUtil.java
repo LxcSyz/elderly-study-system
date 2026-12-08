@@ -40,16 +40,12 @@ public class JwtUtil {
      * @param roleKey  角色标识（admin/course_manager/user）
      */
     public String generateToken(Long userId, String username, String roleKey) {
-        return generateTokenUntil(userId, username, roleKey, System.currentTimeMillis() + expire);
-    }
-
-    public String generateTokenUntil(Long userId, String username, String roleKey, long sessionExpiresAt) {
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("role", roleKey)
                 .issuedAt(new Date())
-                .expiration(new Date(Math.min(System.currentTimeMillis() + expire, sessionExpiresAt)))
+                .expiration(new Date(System.currentTimeMillis() + expire))
                 .signWith(key)
                 .compact();
     }

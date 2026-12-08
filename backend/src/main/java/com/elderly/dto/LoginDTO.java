@@ -8,7 +8,6 @@ import lombok.Data;
  */
 @Data
 public class LoginDTO {
-    private boolean rememberMe;
 
     @NotBlank(message = "用户名不能为空")
     private String username;

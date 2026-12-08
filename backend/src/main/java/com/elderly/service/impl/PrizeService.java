@@ -45,16 +45,14 @@ public class PrizeService {
     @Transactional
     public PrizeExchange exchange(Long userId, Long prizeId) {
         Prize prize = prizeMapper.selectById(prizeId);
-        if (prize == null || !Integer.valueOf(1).equals(prize.getStatus())) {
+        if (prize == null || prize.getStatus() == null || prize.getStatus() == 0) {
             throw new BizException("奖品不存在或已下架");
         }
         if (prize.getStock() == null || prize.getStock() <= 0) {
             throw new BizException("该奖品已被兑换完啦");
         }
-        if (prize.getPointsCost() == null || prize.getPointsCost() < 0) {
-            throw new BizException("奖品积分配置有误，请联系管理员");
-        }
-        int cost = prize.getPointsCost();
+        int cost = prize.getPointsCost() == null ? 0 : prize.getPointsCost();
+        if (cost < 0) throw new BizException("奖品兑换积分配置不合法");
         // 原子扣分：余额不足返回 0
         int rows = sysUserMapper.deductPoints(userId, cost);
         if (rows == 0) {
@@ -66,7 +64,8 @@ public class PrizeService {
                         .setSql("stock = stock - 1")
                         .eq("id", prizeId).gt("stock", 0));
         if (stockRows == 0) {
-            // 抛出异常后整个事务回滚，包括此前的扣分。
+            // 库存刚好被抢光：回退积分
+            sysUserMapper.addPoints(userId, cost);
             throw new BizException("手慢了，该奖品已被兑换完");
         }
 
@@ -135,7 +134,6 @@ public class PrizeService {
      */
     @Transactional
     public void handle(Long exchangeId, String action, Long handlerId) {
-        if (exchangeId == null || handlerId == null) throw new BizException("处理参数不完整");
         if (!"DONE".equals(action) && !"CANCEL".equals(action)) {
             throw new BizException("不支持的操作");
         }
@@ -143,18 +141,23 @@ public class PrizeService {
         if (exchange == null) {
             throw new BizException("兑换记录不存在");
         }
-        if (exchange.getPointsCost() == null || exchange.getPointsCost() < 0) {
-            throw new BizException("兑换积分记录有误，请联系管理员");
-        }
-        // 条件更新抢占处理权；退款与状态迁移同事务提交，失败时一起回滚。
-        if (exchangeMapper.transitionPending(exchangeId, action, handlerId, LocalDateTime.now()) != 1) {
+        if (!"PENDING".equals(exchange.getStatus())) {
             throw new BizException("该记录已处理，请勿重复操作");
         }
-        if ("CANCEL".equals(action)) {
+        if (exchange.getPointsCost() == null || exchange.getPointsCost() < 0) {
+            throw new BizException("兑换记录积分不合法");
+        }
+        // 状态条件由数据库原子判断；并发取消或发放只有一个事务能抢占成功。
+        int claimed = exchangeMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrizeExchange>()
+                        .set("status", action).set("handle_time", LocalDateTime.now())
+                        .set("handler_id", handlerId).eq("id", exchangeId).eq("status", "PENDING"));
+        if (claimed != 1) throw new BizException("该记录已处理，请勿重复操作");
+        if ("DONE".equals(action)) {
+            return;
+        } else if ("CANCEL".equals(action)) {
             // 退积分、还库存
-            if (sysUserMapper.addPoints(exchange.getUserId(), exchange.getPointsCost()) != 1) {
-                throw new BizException("兑换用户不存在，无法退款");
-            }
+            sysUserMapper.addPoints(exchange.getUserId(), exchange.getPointsCost());
             prizeMapper.update(null,
                     new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Prize>()
                             .setSql("stock = stock + 1")
@@ -170,6 +173,8 @@ public class PrizeService {
             record.setRefId(exchange.getId());
             record.setCreateTime(LocalDateTime.now());
             pointRecordMapper.insert(record);
+        } else {
+            throw new BizException("不支持的操作");
         }
     }
 }

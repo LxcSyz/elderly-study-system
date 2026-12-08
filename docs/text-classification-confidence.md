@@ -47,8 +47,8 @@
 
 ## 部署与使用
 
-1. 构建并安装Spark任务：`mvn -f spark-analysis/pom.xml install -DskipTests`，让后端使用当前模块。默认Spark 3.2 API及Java 8字节码，与原YARN配置一致。
-2. 执行`mvn -f backend/pom.xml package -DskipTests`及`npm --prefix frontend run build`。部署并重启后端，Flyway执行全部待迁移版本；本功能涉及`V21__text_classification_confidence.sql`、`V22__classification_review_token.sql`和`V23__question_spark_predictions.sql`（当前源码最新为V27）；同步部署新版前端并刷新页面。追加迁移不修改已执行的历史迁移。
+1. 构建Spark任务：`mvn -f spark-analysis/pom.xml package -DskipTests`。默认Spark 3.2 API及Java 8字节码，与现有YARN配置一致。
+2. 执行`mvn -f backend/pom.xml package -DskipTests`及`npm --prefix frontend run build`。部署并重启后端，Flyway自动执行新增的`V21__text_classification_confidence.sql`和`V22__classification_review_token.sql`；同步部署新版前端并刷新页面。V22为追加迁移，不修改已执行的V21。
 3. 在“分类人工复核”中标注提问。系统不会自动替代人工审核。
 4. 在“Spark任务”中运行`text_classify`，或运行全部分析。
 5. 数据看板查看置信度，Spark任务页查看人工测试准确率、覆盖率和区间。旧批次需要重跑后才有置信度数据，修改标签后也需重跑评估。

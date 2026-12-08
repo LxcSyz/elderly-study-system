@@ -3,7 +3,6 @@ package com.elderly.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.elderly.config.TtsVoices;
 import com.elderly.config.ChatTtsConfig;
-import com.elderly.common.BizException;
 import com.elderly.util.TtsSegments;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -59,7 +58,6 @@ public class TtsPrewarmService {
     /** 不阻塞网站启动；生产环境可选择仅模型预热或同时预生成固定内容。 */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
-        if (!generationAvailable()) return;
         if (!chatTtsConfig.isStartupWarmup() && !chatTtsConfig.isPrewarmOnStartup()) return;
         executor.submit(() -> {
             try {
@@ -97,8 +95,13 @@ public class TtsPrewarmService {
 
     // ===== 进度状态（内存即可，重启后为空，管理员重新触发预热即可）=====
     private volatile boolean running = false;
+    /** 标记本次预热是否被手动中断（区别于正常完成），决定前端展示“继续预热” */
+    private volatile boolean stopped = false;
     private final AtomicInteger total = new AtomicInteger(0);
+    /** 已处理 = 已跳过缓存 + 新生成 */
     private final AtomicInteger done = new AtomicInteger(0);
+    /** pre-exists 命中已有缓存的条目数（未触发合成逻辑） */
+    private final AtomicInteger skipped = new AtomicInteger(0);
     private final AtomicInteger failed = new AtomicInteger(0);
     private volatile String currentLabel = "";
     private volatile String voiceMode = "";
@@ -117,14 +120,30 @@ public class TtsPrewarmService {
         return running;
     }
 
+    /**
+     * 中断正在进行的预热。已生成的音频缓存全部保留，
+     * 重新调用 start() 时 TtsService 会命中缓存自动跳过，从中断点继续。
+     */
+    public synchronized void stop() {
+        if (!running) {
+            return;
+        }
+        stopped = true;
+        running = false;
+        currentLabel = "已停止";
+        finishedAt = LocalDateTime.now();
+        log.info("TTS 预热被手动中断：已完成 {}/{}，失败 {}", done.get(), total.get(), failed.get());
+    }
+
     /** 当前进度快照 */
     public Map<String, Object> progress() {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("generationAvailable", generationAvailable());
-        m.put("unavailableReason", generationAvailable() ? "" : SYSTEM_MODE_REASON);
         m.put("running", running);
+        m.put("stopped", stopped);
         m.put("total", total.get());
         m.put("done", done.get());
+        m.put("skipped", skipped.get());
+        m.put("generated", done.get() - skipped.get());
         m.put("failed", failed.get());
         m.put("currentLabel", currentLabel);
         m.put("voiceMode", voiceMode);
@@ -136,12 +155,6 @@ public class TtsPrewarmService {
         return m;
     }
 
-    private static final String SYSTEM_MODE_REASON = "当前服务器使用预录音频与设备朗读，未启用语音合成服务，不能一键生成音频。已有课程录音仍可播放；缺失内容可导出课程清单后生成并上传，或先配置语音合成服务。";
-
-    private boolean generationAvailable() {
-        return !"system".equalsIgnoreCase(chatTtsConfig.getMode());
-    }
-
     /**
      * 启动一次预热（已在运行时拒绝）。
      *
@@ -150,8 +163,6 @@ public class TtsPrewarmService {
      *             其他值当作具体音色 key（如 edge:dongbei）
      */
     public synchronized void start(String mode) {
-        // Reject before collecting content or creating thousands of inevitably failing jobs.
-        if (!generationAvailable()) throw new BizException(SYSTEM_MODE_REASON);
         if (running) {
             throw new IllegalStateException("预热任务正在执行中");
         }
@@ -159,15 +170,22 @@ public class TtsPrewarmService {
         // 先在调用线程收集条目（快），再异步合成
         List<Map.Entry<String, String>> items = collectItems();
         int variants = voices.size() * 3;
+        // stopped==true 表示用户点的是“继续预热”，保留上次的 done/failed/errors，
+        // 让进度从上次停下的位置继续累计，前端显示不会出现 0% 跳变。
+        boolean resume = stopped;
+        stopped = false;
         running = true;
         total.set(items.size() * variants);
-        done.set(0);
-        failed.set(0);
-        currentLabel = "排队中";
+        if (!resume) {
+            done.set(0);
+            skipped.set(0);
+            failed.set(0);
+            errors.clear();
+        }
+        currentLabel = resume ? "从中断点恢复中" : "排队中";
         this.voiceMode = mode == null || mode.isBlank() ? "default" : mode;
-        startedAt = LocalDateTime.now();
+        startedAt = resume && startedAt != null ? startedAt : LocalDateTime.now();
         finishedAt = null;
-        errors.clear();
         log.info("TTS 预热开始：{} 条文本，音色×语速共 {} 个版本，合计 {} 项",
                 items.size(), variants, total.get());
         executor.submit(() -> run(items, voices));
@@ -265,33 +283,6 @@ public class TtsPrewarmService {
         return new ArrayList<>(unique.entrySet());
     }
 
-    /** 仅导出公开课程，不将私人消息或AI问答交给离线生成工具。 */
-    public List<Map<String, String>> courseManifest() {
-        try (var input = new ClassPathResource("tts/course-tutorials.json").getInputStream()) {
-            JsonNode tutorials = new ObjectMapper().readTree(input);
-            Map<String, Map<String, String>> segments = new LinkedHashMap<>();
-            for (CourseInfo c : courseInfoMapper.selectList(new QueryWrapper<CourseInfo>().eq("status", 1).orderByAsc("id"))) {
-                String body = toListenText(c, tutorials.path(String.valueOf(c.getId())));
-                String intro = (c.getTitle() == null ? "" : c.getTitle().trim()) + "。"
-                        + (c.getIntro() == null || c.getIntro().isBlank() ? "暂无简介" : c.getIntro().trim());
-                List<String> texts = new ArrayList<>(List.of(body, intro));
-                JsonNode tutorial = tutorials.path(String.valueOf(c.getId()));
-                for (JsonNode step : tutorial.path("steps")) {
-                    texts.add(step.path("title").asText() + "。" + step.path("action").asText()
-                            + "。" + step.path("check").asText());
-                }
-                for (String text : texts) for (String part : TtsSegments.split(text)) {
-                    String clean = com.elderly.util.ChatTtsUtil.cleanTextForTts(part);
-                    if (clean.isBlank()) continue;
-                    String key = com.elderly.util.PreparedTtsAudio.key(clean);
-                    segments.putIfAbsent(key, Map.of("key", key, "text", clean,
-                            "courseId", String.valueOf(c.getId()), "title", c.getTitle()));
-                }
-            }
-            return new ArrayList<>(segments.values());
-        } catch (Exception e) { throw new IllegalStateException("导出课程朗读清单失败", e); }
-    }
-
     /** 与前端 Study.vue listenText 完全一致：去 HTML 标签、合并空白、空则回退简介/标题 */
     static String toListenText(CourseInfo course, JsonNode tutorial) {
         if (!tutorial.isMissingNode() && !tutorial.isNull()) {
@@ -344,9 +335,18 @@ public class TtsPrewarmService {
                         String sp = speedLabel(speed);
                         currentLabel = item.getValue() + "（" + voice + (sp.isEmpty() ? "" : "·" + sp) + "）";
                         try {
-                            for (String segment : TtsSegments.split(item.getKey())) {
+                            List<String> segments = TtsSegments.split(item.getKey());
+                            boolean allCached = true;
+                            for (String segment : segments) {
                                 if (Thread.currentThread().isInterrupted()) return;
+                                if (ttsService.exists(segment, speed, voice, null, null, null)) {
+                                    continue; // 已缓存，跳过合成
+                                }
+                                allCached = false;
                                 ttsService.generate(segment, speed, voice, null, null, null);
+                            }
+                            if (allCached) {
+                                skipped.incrementAndGet();
                             }
                         } catch (Exception e) {
                             failed.incrementAndGet();
@@ -363,11 +363,18 @@ public class TtsPrewarmService {
                     }
                 }
             }
-            log.info("TTS 预热完成：成功 {}，失败 {}，共 {}",
-                    done.get() - failed.get(), failed.get(), total.get());
+            log.info("TTS 预热完成：已处理 {}（跳过缓存 {}，新生成 {}），失败 {}，共 {}",
+                    done.get(), skipped.get(), done.get() - skipped.get() - failed.get(),
+                    failed.get(), total.get());
         } finally {
-            currentLabel = failed.get() > 0 ? "完成（有失败项）" : "全部完成";
-            finishedAt = LocalDateTime.now();
+            if (stopped) {
+                currentLabel = "已停止";
+                // finishedAt 已在 stop() 中记录，保持中断时刻；
+                // stopped 保持 true，直到下次 start() 重置，前端据此展示“继续预热”
+            } else {
+                currentLabel = failed.get() > 0 ? "完成（有失败项）" : "全部完成";
+                finishedAt = LocalDateTime.now();
+            }
             running = false;
         }
     }

@@ -7,11 +7,10 @@
       <div v-for="(m, i) in messages" :key="i" class="msg-row" :class="m.role">
         <div class="msg-avatar">{{ m.role === 'user' ? '🧓' : '🤖' }}</div>
         <div class="msg-bubble">
-          <div v-if="m.role === 'ai' && replyLabel(m.source)" class="reply-source" :class="m.source">{{ replyLabel(m.source) }}</div>
-          <p v-if="m.notice" class="reply-notice" role="status">{{ m.notice }}</p>
+          <div v-if="m.role === 'ai' && m.source === 'FAQ'" class="official-badge">✅ 工作人员已核实</div>
           <div class="msg-text">{{ m.content }}</div>
-          <!-- 答案气泡旁：朗读按钮 -->
-          <TtsPlayer v-if="m.role === 'ai' && !m.thinking" :text="m.content" />
+          <!-- 答案气泡旁：朗读按钮（按需生成，避免历史消息批量预热） -->
+          <TtsPlayer v-if="m.role === 'ai' && !m.thinking" :text="m.content" :prefetch="false" />
         </div>
       </div>
     </div>
@@ -31,12 +30,13 @@
       </van-button>
     </div>
 
-    <!-- 语音输入提示 -->
-    <van-overlay :show="listening" class="voice-overlay" @click="stopVoice">
+    <!-- 语音输入提示：系统识别或录音上传 -->
+    <van-overlay :show="listening || recording || recognizing" class="voice-overlay" @click="stopVoice">
       <div class="voice-box" @click.stop>
         <div class="voice-wave">🎤</div>
-        <div class="voice-tip">正在听您说话，请说出问题…</div>
-        <van-button round plain type="primary" @click="stopVoice">说完了</van-button>
+        <div class="voice-tip">{{ voiceTip }}</div>
+        <van-button v-if="!recognizing" round plain type="primary" @click="stopVoice">说完了</van-button>
+        <van-loading v-else type="spinner" color="#16a34a" />
       </div>
     </van-overlay>
 
@@ -46,18 +46,18 @@
         v-model="input"
         placeholder="可以打字，也可以点话筒直接问"
         clearable
-        :maxlength="MAX_QUESTION_LENGTH"
         @keyup.enter="send()"
       />
       <van-button
         class="voice-btn"
-        :type="listening ? 'danger' : 'default'"
+        :type="listening || recording ? 'danger' : 'default'"
+        :loading="recognizing"
         size="large"
         icon="service-o"
         aria-label="语音输入"
         @click="toggleVoice"
       />
-      <van-button class="send-btn" type="primary" size="large" :disabled="sending" @click="send()">{{ sending ? '回答中…' : '发送' }}</van-button>
+      <van-button class="send-btn" type="primary" size="large" @click="send()">发送</van-button>
     </div>
 
     <van-tabbar route :fixed="false" safe-area-inset-bottom>
@@ -69,83 +69,252 @@
   </div>
 </template>
 
-<script setup>
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { showToast } from 'vant'
+import { Capacitor } from '@capacitor/core'
+import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import { aiChat } from '../api/ai'
+import { transcribeAudio } from '../api/asr'
+import { startVoiceRecording, toWav16k } from '../utils/audioRecorder'
+import type { VoiceRecorder } from '../utils/audioRecorder'
 import TtsPlayer from '../components/TtsPlayer.vue'
-import { conversationContext, MAX_QUESTION_LENGTH, readChatReply, replyLabel } from '../utils/chatConversation.mjs'
 
 const input = ref('')
 const sending = ref(false)
 const listRef = ref(null)
-let chatRequest = null
 
-// ---------- 语音输入（Web Speech API，Android WebView/Chrome 可用，不支持时降级提示） ----------
-const listening = ref(false)
-let recognition = null
+// ---------- 语音输入：系统识别优先，失败时录音上传本地 FunASR ----------
+const listening = ref(false)     // 系统识别中
+const recording = ref(false)     // 录音兜底中
+const recognizing = ref(false)   // 上传识别中
+let webRecognition = null
+let nativeListener = null
+let nativeStateListener = null
+let recorder: VoiceRecorder | null = null
+let nativeText = ''
 
-const toggleVoice = () => {
-  if (listening.value) {
-    stopVoice()
-    return
-  }
+const voiceTip = computed(() => {
+  if (recognizing.value) return '正在识别您说的话…'
+  if (recording.value) return '请说话，说完点「说完了」'
+  return '正在听您说话，请说出问题…'
+})
+
+const webSpeechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition)
+
+// 网页端：浏览器自带识别
+const startWeb = () => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-  if (!SR) {
-    showToast('当前设备不支持语音输入，请直接打字提问')
-    return
-  }
-  recognition = new SR()
-  recognition.lang = 'zh-CN'
-  recognition.interimResults = true
-  recognition.continuous = false
-  recognition.maxAlternatives = 1
-
+  if (!SR) { startFallback(); return }
+  webRecognition = new SR()
+  webRecognition.lang = 'zh-CN'
+  webRecognition.interimResults = true
+  webRecognition.continuous = false
+  webRecognition.maxAlternatives = 1
   const baseText = input.value
-  recognition.onresult = (event) => {
+  webRecognition.onresult = (event) => {
     let text = ''
     for (let i = 0; i < event.results.length; i++) {
       text += event.results[i][0].transcript
     }
-    input.value = (baseText ? baseText : '') + text
+    input.value = baseText + text
   }
-  recognition.onerror = (e) => {
+  webRecognition.onerror = (e) => {
     listening.value = false
+    if (activeSpeechMode === 'web') activeSpeechMode = null
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       showToast('请在系统设置中允许麦克风权限')
     } else if (e.error === 'no-speech') {
       showToast('没有听到声音，请再试一次')
+    } else {
+      startFallback()
     }
   }
-  recognition.onend = () => {
+  webRecognition.onend = () => {
     listening.value = false
+    if (activeSpeechMode === 'web') activeSpeechMode = null
   }
   try {
-    recognition.start()
+    webRecognition.start()
+    activeSpeechMode = 'web'
     listening.value = true
   } catch (e) {
-    showToast('语音启动失败，请打字提问')
+    activeSpeechMode = null
+    startFallback()
+  }
+}
+
+let activeSpeechMode: 'native' | 'web' | null = null
+
+// App 端：优先调用手机系统识别
+const startNative = async () => {
+  const { available } = await SpeechRecognition.available()
+  if (!available) { await startFallback(); return }
+  const perm = await SpeechRecognition.requestPermissions()
+  if (perm.speechRecognition !== 'granted') {
+    showToast('请在系统设置中允许麦克风权限')
+    return
+  }
+  nativeText = ''
+  nativeListener = await SpeechRecognition.addListener('partialResults', (data) => {
+    const text = data.matches?.[0]?.trim()
+    if (text) {
+      nativeText = text
+      input.value = text
+    }
+  })
+  // 系统识别静音后会自动结束，此时自动收尾并发送
+  nativeStateListener = await SpeechRecognition.addListener('listeningState', (data) => {
+    if (data.status === 'stopped' && listening.value) {
+      setTimeout(() => finishNative(false), 300)
+    }
+  })
+  activeSpeechMode = 'native'
+  listening.value = true
+  try {
+    await SpeechRecognition.start({
+      language: 'zh-CN',
+      maxResults: 3,
+      partialResults: true,
+      popup: false
+    })
+  } catch (e) {
+    activeSpeechMode = null
+    listening.value = false
+    if (nativeListener) {
+      await nativeListener.remove()
+      nativeListener = null
+    }
+    if (nativeStateListener) {
+      await nativeStateListener.remove()
+      nativeStateListener = null
+    }
+    throw e
+  }
+}
+
+const finishNative = async (needStop = true) => {
+  if (!listening.value) return
+  if (needStop) {
+    try {
+      await SpeechRecognition.stop()
+    } catch (e) { /* 已停止时忽略 */ }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  activeSpeechMode = null
+  listening.value = false
+  if (nativeListener) {
+    await nativeListener.remove()
+    nativeListener = null
+  }
+  if (nativeStateListener) {
+    await nativeStateListener.remove()
+    nativeStateListener = null
+  }
+  const text = (nativeText || input.value).trim()
+  if (text) {
+    input.value = text
+    send(text)
+  } else {
+    showToast('没有听清，请再说一遍')
+  }
+}
+
+const stopNative = () => finishNative(true)
+
+// 兜底：录音后上传后端识别，任何安卓手机都能用
+const startFallback = async () => {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await SpeechRecognition.requestPermissions()
+      } catch (e) { /* 插件不可用时忽略，继续尝试录音 */ }
+    }
+    recorder = await startVoiceRecording()
+    recording.value = true
+  } catch (e) {
+    showToast('当前设备无法录音，请直接打字')
+  }
+}
+
+const stopFallback = async () => {
+  const current = recorder
+  if (!current) return
+  recorder = null
+  recording.value = false
+  recognizing.value = true
+  try {
+    const raw = await current.stop()
+    if (raw.size < 800) throw new Error('录音太短')
+    const wav = await toWav16k(raw)
+    const res = await transcribeAudio(wav)
+    const text = (res.data?.text || '').trim()
+    if (!text) {
+      showToast('没有听清，请再说一遍')
+      return
+    }
+    input.value = text
+    send(text)
+  } catch (e) {
+    showToast('语音识别暂时不可用，请直接打字')
+  } finally {
+    recognizing.value = false
+  }
+}
+
+const stopWeb = () => {
+  if (!webRecognition) return
+  try {
+    webRecognition.stop()
+  } catch (e) { /* 忽略重复停止 */ }
+  activeSpeechMode = null
+  listening.value = false
+  if (input.value.trim()) send()
+}
+
+const toggleVoice = () => {
+  if (recognizing.value) return
+  if (listening.value) {
+    if (activeSpeechMode === 'web') stopWeb()
+    else stopNative()
+    return
+  }
+  if (recording.value) { stopFallback(); return }
+  if (Capacitor.isNativePlatform()) {
+    startNative().catch(() => startFallback())
+  } else if (webSpeechSupported()) {
+    startWeb()
+  } else {
+    startFallback()
   }
 }
 
 const stopVoice = () => {
-  if (recognition) {
-    try {
-      recognition.stop()
-    } catch (e) { /* 忽略重复停止 */ }
-  }
-  listening.value = false
-  // 识别完成且有内容时直接发送
-  if (input.value.trim()) send()
+  if (recognizing.value) return
+  if (listening.value) {
+    if (activeSpeechMode === 'web') stopWeb()
+    else stopNative()
+  } else if (recording.value) stopFallback()
+  else if (webRecognition) stopWeb()
 }
 
 onBeforeUnmount(() => {
-  chatRequest?.abort()
-  if (recognition) {
+  if (webRecognition) {
     try {
-      recognition.abort()
+      webRecognition.abort()
     } catch (e) { /* 忽略 */ }
   }
+  if (nativeListener) {
+    nativeListener.remove().catch(() => {})
+  }
+  if (nativeStateListener) {
+    nativeStateListener.remove().catch(() => {})
+  }
+  if (listening.value && activeSpeechMode === 'native') {
+    SpeechRecognition.stop().catch(() => {})
+  }
+  activeSpeechMode = null
+  recorder?.cancel()
 })
 
 const quickQuestions = [
@@ -156,7 +325,7 @@ const quickQuestions = [
 ]
 
 const messages = ref([
-  { role: 'ai', content: '您好！我是您的智能学习助手，手机使用方面的问题都可以问我。', intro: true }
+  { role: 'ai', content: '您好！我是您的智能学习助手，手机使用方面的问题都可以问我。' }
 ])
 
 const scrollBottom = () => {
@@ -169,29 +338,28 @@ const scrollBottom = () => {
 const send = async (text) => {
   const q = (text !== undefined ? text : input.value).trim()
   if (!q || sending.value) return
-  if (q.length > MAX_QUESTION_LENGTH) { showToast('问题不能超过1000字，请分开提问'); return }
-  const history = conversationContext(messages.value)
   sending.value = true
   input.value = ''
   messages.value.push({ role: 'user', content: q })
   messages.value.push({ role: 'ai', content: '正在思考…', thinking: true })
-  const replyIndex = messages.value.length - 1
-  const controller = new AbortController()
-  chatRequest = controller
   scrollBottom()
   try {
-    const res = await aiChat({ question: q, history }, { signal: controller.signal })
-    if (controller.signal.aborted) return
-    messages.value[replyIndex] = readChatReply(res.data)
+    const res = await aiChat({ question: q })
+    const data = res.data || {}
+    const answer =
+      data.reply ||
+      data.content ||
+      data.answer ||
+      data.message ||
+      (typeof data === 'string' ? data : '') ||
+      '抱歉，AI 没有理解您的问题，请换个说法试试。'
+    messages.value[messages.value.length - 1] = { role: 'ai', content: answer, source: data.source }
   } catch (e) {
-    if (controller.signal.aborted) return
-    messages.value[replyIndex] = {
+    messages.value[messages.value.length - 1] = {
       role: 'ai',
-      failed: true,
       content: '抱歉，AI 服务暂时不可用，请稍后再试。'
     }
   } finally {
-    if (chatRequest === controller) chatRequest = null
     sending.value = false
     scrollBottom()
   }
@@ -235,7 +403,7 @@ const send = async (text) => {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.18); }
 }
-.reply-source {
+.official-badge {
   display: inline-block;
   font-size: 13px;
   font-weight: 600;
@@ -245,7 +413,4 @@ const send = async (text) => {
   padding: 3px 10px;
   margin-bottom: 8px;
 }
-.reply-source.AI { background: #466d91; }
-.reply-source.LOCAL { background: #65796a; }
-.reply-notice { font-size: 15px; line-height: 1.6; color: #745320; margin: 0 0 8px; }
 </style>

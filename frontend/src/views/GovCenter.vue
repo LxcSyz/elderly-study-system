@@ -92,7 +92,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
@@ -121,7 +121,7 @@ const policyLabel = (p) => {
 
 const openUrl = (url, name) => {
   if (!url) {
-    showToast('该服务暂未配置链接')
+    showToast('这个服务正在准备中，请稍后再来看看')
     return
   }
   // APP WebView / 浏览器均通过新窗口打开系统浏览器，不离开学习应用

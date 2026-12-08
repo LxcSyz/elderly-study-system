@@ -32,7 +32,7 @@ public class CourseInfo {
     /** 课程内容 */
     private String content;
 
-    /** 视频地址 */
+    /** 视频地址（允许设为空表示无视频） */
     private String videoUrl;
 
     /** 课程简介 */

@@ -27,7 +27,7 @@ class DailyTipServiceTest {
         popular.setRecommendationSources(List.of("popular")); popular.setRecommendationReason("热门补充：最近90天有2位学员学习");
         when(analysis.recommendCourses(1L)).thenReturn(List.of(popular));
         Map<String, Object> result = new DailyTipService(records, courses, mock(CourseCategoryMapper.class), analysis).build(1L);
-        assertEquals("热门课程补充", result.get("source"));
+        assertEquals("大家都在学", result.get("source"));
         assertEquals(List.of("popular"), result.get("recommendationSources"));
         assertTrue(result.get("tipText").toString().contains("2位学员"));
         assertFalse(result.get("tipText").toString().contains("根据您最近学习"));

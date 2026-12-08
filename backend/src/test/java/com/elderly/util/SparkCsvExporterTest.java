@@ -17,6 +17,9 @@ class SparkCsvExporterTest {
     @TempDir Path root;
     @Test void snapshotIncludesOnlyCurrentUnchangedHumanLabelsFromChosenPopulation() throws Exception {
         JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:export-"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1", "sa", ""));
+        jdbc.execute("CREATE TABLE study_log(id BIGINT PRIMARY KEY,user_id BIGINT,course_id BIGINT,study_time INT,progress INT,is_finish INT,study_date DATE)");
+        jdbc.execute("CREATE TABLE course_info(id BIGINT PRIMARY KEY,status INT)");
+        jdbc.update("INSERT INTO course_info VALUES(1,1),(2,0)");
         jdbc.execute("CREATE TABLE sys_user(id BIGINT PRIMARY KEY,status INT,is_mock INT)");
         jdbc.execute("CREATE TABLE ai_question_record(id BIGINT PRIMARY KEY,user_id BIGINT,question VARCHAR(200),create_time TIMESTAMP)");
         jdbc.execute("CREATE TABLE analysis_question_label(question_id BIGINT PRIMARY KEY,question_text VARCHAR(200),category VARCHAR(64))");
@@ -27,10 +30,14 @@ class SparkCsvExporterTest {
             jdbc.update("INSERT INTO analysis_question_label VALUES(?,?,?)", id,
                     id==1 ? "微信,支付\"操作\"" : id==4 ? "修改前文本" : "提问"+id, "支付");
         }
+        jdbc.update("INSERT INTO study_log VALUES(1,1,1,7,60,0,CURRENT_DATE),(2,2,1,3,80,0,CURRENT_DATE),"
+                + "(3,3,1,8,100,1,CURRENT_DATE),(4,1,2,8,100,1,CURRENT_DATE)");
         SparkConfig config = new SparkConfig(); config.setExportDir(root.toString());
         SparkCsvExporter exporter = new SparkCsvExporter(config, mock(StudyLogMapper.class), mock(CourseInfoMapper.class),
                 mock(CourseCategoryMapper.class), mock(AiQuestionRecordMapper.class), mock(SysUserMapper.class), jdbc);
         Path input = exporter.export();
+        assertEquals(Arrays.asList("user_id,course_id,study_time,progress,is_finish,study_date",
+                "1,1,7,60,0," + java.time.LocalDate.now()), Files.readAllLines(input.resolve("study_log.csv")));
         List<String> labels = Files.readAllLines(input.resolve("question_labels.csv"), StandardCharsets.UTF_8);
         assertEquals(Arrays.asList("id,question,category", "1,\"微信,支付\"\"操作\"\"\",支付"), labels);
         Properties metadata = new Properties();
@@ -40,6 +47,7 @@ class SparkCsvExporterTest {
         config.setDataScope("mock");
         Path mockInput = exporter.export();
         assertEquals(Arrays.asList("id,question,category", "2,提问2,支付"), Files.readAllLines(mockInput.resolve("question_labels.csv"), StandardCharsets.UTF_8));
+        assertEquals("2,1,3,80,0," + java.time.LocalDate.now(), Files.readAllLines(mockInput.resolve("study_log.csv")).get(1));
         assertNotEquals(input, mockInput);
     }
 }

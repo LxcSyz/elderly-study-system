@@ -32,45 +32,60 @@ public class SysUserServiceImpl implements SysUserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
 
-    /** 防暴力破解：连续失败次数上限与锁定时长（分钟） */
+    /** 默认重置密码 */
+    private static final String DEFAULT_PASSWORD = "123456";
+
+    /** 防暴力破解：连续失败次数上限、锁定时长（分钟）与记录容量上限 */
     private static final int MAX_FAILS = 5;
     private static final long LOCK_MINUTES = 10;
+    private static final long FAIL_EXPIRE_MS = 30 * 60_000L;
+    private static final int MAX_FAIL_ENTRIES = 10_000;
 
-    /** username → 失败计数（单机内存方案，重启清空，满足毕设演示） */
+    /** username → 失败计数（带过期清理与容量上限，防 OOM） */
     private final Map<String, LoginFail> failMap = new ConcurrentHashMap<>();
 
     /** 登录失败计数 */
     private static class LoginFail {
         int count;
         long lockUntil;
+        long lastFailAt;
     }
 
     @Override
     public LoginResult login(LoginDTO loginDTO) {
         String username = loginDTO.getUsername();
-        LoginFail fail = failMap.get(username);
         long now = System.currentTimeMillis();
-        if (fail != null && fail.lockUntil > now) {
-            long waitMin = Math.max(1, (fail.lockUntil - now + 59999) / 60000);
-            throw new BizException("登录失败次数过多，账号已锁定，请" + waitMin + "分钟后再试");
+        LoginFail fail = failMap.get(username);
+        if (fail != null) {
+            synchronized (fail) {
+                if (fail.lockUntil > now) {
+                    long waitMin = Math.max(1, (fail.lockUntil - now + 59999) / 60000);
+                    throw new BizException("登录失败次数过多，账号已锁定，请" + waitMin + "分钟后再试");
+                }
+                // 锁定到期或记录过期：重置计数，避免解锁后错一次立刻重锁
+                if ((fail.lockUntil > 0 && fail.lockUntil <= now) || now - fail.lastFailAt > FAIL_EXPIRE_MS) {
+                    fail.count = 0;
+                    fail.lockUntil = 0;
+                }
+            }
         }
 
         SysUser user = sysUserMapper.selectOne(
                 new QueryWrapper<SysUser>().eq("username", username));
         if (user == null) {
-            recordFailure(username);
-            throw new BizException("账号不存在");
+            int left = recordFailure(username, now);
+            throw new BizException(left > 0
+                    ? "账号或密码错误，还可尝试" + left + "次"
+                    : "登录失败次数过多，账号已锁定" + LOCK_MINUTES + "分钟");
         }
         if (user.getStatus() != null && user.getStatus() == 0) {
             throw new BizException("账号已被禁用");
         }
         if (!passwordEncoder.matches(loginDTO.getPassword(), user.getPassword())) {
-            recordFailure(username);
-            LoginFail latest = failMap.get(username);
-            int left = Math.max(0, MAX_FAILS - (latest == null ? 1 : latest.count));
+            int left = recordFailure(username, now);
             throw new BizException(left > 0
-                    ? "密码错误，还可尝试" + left + "次"
-                    : "密码错误次数过多，账号已锁定" + LOCK_MINUTES + "分钟");
+                    ? "账号或密码错误，还可尝试" + left + "次"
+                    : "登录失败次数过多，账号已锁定" + LOCK_MINUTES + "分钟");
         }
         // 登录成功：清除失败计数
         failMap.remove(username);
@@ -88,12 +103,31 @@ public class SysUserServiceImpl implements SysUserService {
         return result;
     }
 
-    /** 记录一次登录失败，达到上限则锁定 */
-    private void recordFailure(String username) {
+    /** 记录一次登录失败，返回剩余可尝试次数；达到上限则锁定 */
+    private int recordFailure(String username, long now) {
+        if (failMap.size() >= MAX_FAIL_ENTRIES) {
+            failMap.entrySet().removeIf(e -> {
+                LoginFail f = e.getValue();
+                synchronized (f) {
+                    return f.lockUntil <= now && now - f.lastFailAt > FAIL_EXPIRE_MS;
+                }
+            });
+            if (failMap.size() >= MAX_FAIL_ENTRIES) {
+                failMap.clear();
+            }
+        }
         LoginFail fail = failMap.computeIfAbsent(username, k -> new LoginFail());
-        fail.count++;
-        if (fail.count >= MAX_FAILS) {
-            fail.lockUntil = System.currentTimeMillis() + LOCK_MINUTES * 60_000L;
+        synchronized (fail) {
+            if ((fail.lockUntil > 0 && fail.lockUntil <= now) || now - fail.lastFailAt > FAIL_EXPIRE_MS) {
+                fail.count = 0;
+                fail.lockUntil = 0;
+            }
+            fail.count++;
+            fail.lastFailAt = now;
+            if (fail.count >= MAX_FAILS) {
+                fail.lockUntil = now + LOCK_MINUTES * 60_000L;
+            }
+            return Math.max(0, MAX_FAILS - fail.count);
         }
     }
 
@@ -230,7 +264,9 @@ public class SysUserServiceImpl implements SysUserService {
         if (user.getUsername() == null || user.getUsername().isEmpty()) {
             throw new BizException("用户名不能为空");
         }
-        validateAdminPassword(user.getPassword());
+        if (user.getPassword() == null || user.getPassword().isEmpty()) {
+            throw new BizException("密码不能为空");
+        }
         Long count = sysUserMapper.selectCount(
                 new QueryWrapper<SysUser>().eq("username", user.getUsername()));
         if (count != null && count > 0) {
@@ -271,7 +307,6 @@ public class SysUserServiceImpl implements SysUserService {
         if (user.getPassword() == null || user.getPassword().isEmpty()) {
             user.setPassword(null);
         } else {
-            validateAdminPassword(user.getPassword());
             user.setPassword(passwordEncoder.encode(user.getPassword()));
         }
         sysUserMapper.updateById(user);
@@ -286,27 +321,13 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
-    public void resetPwd(Long id, String newPassword) {
-        validateAdminPassword(newPassword);
-        if (id == null || id <= 0) throw new BizException("用户ID无效");
-        SysUser user = sysUserMapper.selectById(id);
-        if (user == null) {
+    public void resetPwd(Long id) {
+        if (sysUserMapper.selectById(id) == null) {
             throw new BizException("用户不存在");
         }
         SysUser update = new SysUser();
         update.setId(id);
-        if (passwordEncoder.matches(newPassword, user.getPassword())) {
-            throw new BizException("新密码不能与原密码相同");
-        }
-        update.setPassword(passwordEncoder.encode(newPassword));
-        if (sysUserMapper.updateById(update) != 1) throw new BizException("用户不存在");
-        failMap.remove(user.getUsername());
-    }
-
-    private static void validateAdminPassword(String password) {
-        if (password == null || password.isBlank() || password.length() < 12
-                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
-            throw new BizException("管理端设置的密码至少12字符，UTF-8编码不能超过72字节");
-        }
+        update.setPassword(passwordEncoder.encode(DEFAULT_PASSWORD));
+        sysUserMapper.updateById(update);
     }
 }

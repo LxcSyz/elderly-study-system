@@ -61,7 +61,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
@@ -112,7 +112,7 @@ const onExchange = async (p) => {
   try {
     await showConfirmDialog({
       title: '确认兑换',
-      message: `用 ${p.pointsCost} 积分兑换「${p.name}」吗？兑换后由管理员线下联系发放。`
+      message: `用 ${p.pointsCost} 积分兑换「${p.name}」吗？兑换后工作人员会联系您发放。`
     })
   } catch {
     return

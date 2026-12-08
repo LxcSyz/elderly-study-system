@@ -7,10 +7,10 @@
     <!-- 角色列表：点击弹出菜单分配 -->
     <van-cell
       v-for="r in roles"
-      :key="r.id"
-      :title="r.roleName"
-      :label="r.roleKey === 'admin' ? '管理员拥有全部管理菜单' : r.roleKey === 'course_manager' ? '分配课程与分类菜单；接口权限由角色决定' : '学员使用学习端'"
-      :is-link="r.roleKey === 'course_manager'"
+      :key="r.id || r.roleId"
+      :title="r.roleName || r.name"
+      :label="r.remark || '点击分配菜单权限'"
+      is-link
       @click="openAssign(r)"
     />
 
@@ -39,11 +39,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { showToast } from 'vant'
 import { assignMenu, getMenuList, getRoleList } from '../../api/role'
-import { assignableMenus } from '../../utils/managementNavigation.mjs'
 
 const roles = ref([])
 const loaded = ref(false)
@@ -79,7 +78,6 @@ const buildMenuTree = (list) => {
 }
 
 const openAssign = async (role) => {
-  if (role.roleKey !== 'course_manager') return
   currentRole.value = role
   checkedMenus.value = []
   menuTree.value = []
@@ -89,9 +87,7 @@ const openAssign = async (role) => {
     const res = await getMenuList()
     const data = res.data || {}
     const list = data.list || (Array.isArray(data) ? data : [])
-    const allowed = new Set(assignableMenus(role.roleKey).map(menu => menu.path))
-    const flatten = rows => rows.flatMap(menu => [menu, ...flatten(menu.children || [])])
-    buildMenuTree(flatten(list).filter(menu => allowed.has(menu.path)))
+    buildMenuTree(list)
   } catch (e) {
     // 拦截器已提示
   }

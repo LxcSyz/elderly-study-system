@@ -5,8 +5,8 @@
   <WeatherAlerts />
 </template>
 
-<script setup>
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+<script setup lang="ts">
+import { onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
@@ -15,8 +15,6 @@ import ReminderPoller from './components/ReminderPoller.vue'
 import WeatherAlerts from './components/WeatherAlerts.vue'
 import { useUserStore } from './store/user'
 import { applyDisplay, refreshDisplayScope } from './utils/display'
-import { subscribeActivity } from './utils/appActivity.mjs'
-import { useClickToSpeak } from './composables/useClickToSpeak'
 
 const store = useUserStore()
 const route = useRoute()
@@ -25,7 +23,6 @@ const router = useRouter()
 // APP 物理返回键：子页面返回上一页；主页面/登录页双击退出（防误触直接退出）
 const MAIN_TABS = ['/home', '/courses', '/ai', '/mine']
 let lastBackAt = 0
-let unsubscribeActivity
 
 if (Capacitor.isNativePlatform()) {
   CapApp.addListener('backButton', () => {
@@ -50,17 +47,15 @@ if (Capacitor.isNativePlatform()) {
 
 onMounted(() => {
   applyDisplay(store.userInfo)
-  unsubscribeActivity = subscribeActivity(active => {
-    if (active) return
-    document.querySelectorAll('audio,video').forEach(media => media.pause())
-    window.speechSynthesis?.cancel()
-    useClickToSpeak().stop()
-  })
 })
-onBeforeUnmount(() => unsubscribeActivity?.())
 
 watch(
-  () => [store.userInfo?.fontScale, store.userInfo?.highContrast],
+  () => [
+    store.userInfo?.fontScale,
+    store.userInfo?.highContrast,
+    store.userInfo?.fontBold,
+    store.userInfo?.lineHeight
+  ],
   () => applyDisplay(store.userInfo)
 )
 

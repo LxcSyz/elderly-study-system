@@ -17,8 +17,7 @@
       <iframe
         v-if="isBiliUrl(course.videoUrl)"
         class="course-video bili-embed"
-        title="课程视频播放器"
-        :src="videoSuspended ? 'about:blank' : biliEmbedUrl(course.videoUrl)"
+        :src="biliEmbedUrl(course.videoUrl)"
         scrolling="no"
         frameborder="no"
         allowfullscreen="true"
@@ -30,15 +29,18 @@
         class="course-video"
         :src="mediaUrl(course.videoUrl)"
         controls
-        playsinline
         preload="metadata"
         @timeupdate="onTimeUpdate"
+        @playing="studyClock.setPlaying(true)"
+        @pause="studyClock.setPlaying(false)"
+        @waiting="studyClock.setPlaying(false)"
+        @seeking="studyClock.setPlaying(false)"
         @ended="onVideoEnd"
       ></video>
     </div>
 
     <!-- 图文内容（滚动学习；视频课也可继续阅读） -->
-    <div class="content-wrap" ref="contentRef">
+    <div class="content-wrap" ref="contentRef" @scroll="onContentScroll" @pointerdown="studyClock.read()" @keydown="studyClock.read()">
       <div class="tts-row">
         <TtsPlayer v-if="listenText" :text="listenText" />
       </div>
@@ -49,12 +51,12 @@
         <van-button size="small" plain @click="changeReadingSize(1)">A+</van-button>
       </div>
       <CourseStepGuide v-if="tutorial" :tutorial="tutorial" :style="{ fontSize: readingSize + 'px' }" />
-      <CourseArticle v-else :style="{ fontSize: readingSize + 'px' }" :html="course.content || '<p>本课程暂未提供图文内容。</p>'" />
+      <div v-else class="article" :style="{ fontSize: readingSize + 'px' }" v-html="safeContent"></div>
       <div class="content-end">— 已到底部，点击下方按钮标记完成 —</div>
     </div>
 
     <div class="page-bottom-space"></div>
-    <div class="fixed-bottom" ref="completionRef">
+    <div class="fixed-bottom">
       <van-button type="primary" size="large" block :disabled="finished" @click="markDone">
         {{ finished ? '✅ 已完成学习' : '标记完成' }}
       </van-button>
@@ -62,18 +64,18 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getCourseDetail } from '../api/course'
 import { saveStudyRecord } from '../api/study'
+import { createStudyClock } from '../utils/studyClock'
 import { mediaUrl } from '../utils/api-base'
 import TtsPlayer from '../components/TtsPlayer.vue'
 import CourseStepGuide from '../components/CourseStepGuide.vue'
-import CourseArticle from '../components/CourseArticle.vue'
 import { courseTutorials } from '../utils/course-tutorials'
-import { createActiveClock, subscribeActivity } from '../utils/appActivity.mjs'
+import { sanitizeHtml } from '../utils/sanitizeHtml'
 
 const route = useRoute()
 const router = useRouter()
@@ -84,14 +86,17 @@ const progress = ref(0)
 const finished = ref(false)
 const videoRef = ref(null)
 const contentRef = ref(null)
-const completionRef = ref(null)
 const readingSize = ref(18)
 const tutorial = computed(() => course.value.title ? courseTutorials[Number(id)] : null)
+const safeContent = computed(() => sanitizeHtml(course.value.content) || '<p>本课程暂未提供图文内容。</p>')
 
 const savedAt = ref(0) // 已保存过的最高进度
-const activityClock = createActiveClock()
-const videoSuspended = ref(false)
-let unsubscribeActivity
+const studyClock = createStudyClock()
+let disposed = false
+const onVisibilityChange = () => {
+  studyClock.setVisible(document.visibilityState === 'visible')
+  if (document.visibilityState !== 'visible') saveProgress(progress.value)
+}
 let savedMinutes = 0
 let saveTimer = null
 let saving = false // 保存请求在途标记，避免并发重复请求
@@ -121,7 +126,7 @@ const biliEmbedUrl = (u) => {
 /** 保存学习进度（自动去重，已完成提示积分；请求串行化防止并发重复插入） */
 const saveProgress = (p) => {
   const target = Math.min(100, Math.max(p, progress.value))
-  const elapsedMinutes = Math.floor(activityClock.elapsedMs() / 60000)
+  const elapsedMinutes = studyClock.minutes()
   if (savedAt.value >= target && elapsedMinutes <= savedMinutes) return
   progress.value = target
   doSave(target)
@@ -134,12 +139,13 @@ const doSave = async (target) => {
   }
   saving = true
   try {
-    const seconds = Math.max(1, Math.round(activityClock.elapsedMs() / 1000))
-    const elapsedMinutes = Math.floor(seconds / 60)
+    const elapsedMinutes = studyClock.minutes()
+    const deltaMinutes = Math.max(0, elapsedMinutes - savedMinutes)
     await saveStudyRecord({
       courseId: Number(id),
       progress: Math.round(target),
-      studyTime: Math.max(0, elapsedMinutes - savedMinutes)
+      // 完成课程至少计 1 分钟，避免学习记录与周报出现 0 分钟
+      studyTime: target >= 100 ? Math.max(1, deltaMinutes) : deltaMinutes
     })
     savedMinutes = elapsedMinutes
     savedAt.value = Math.max(savedAt.value, target)
@@ -167,17 +173,19 @@ const onTimeUpdate = () => {
   progress.value = Math.max(progress.value, Math.min(100, (v.currentTime / v.duration) * 100))
 }
 
-const onVideoEnd = () => saveProgress(100)
+const onVideoEnd = () => {
+  studyClock.setPlaying(false)
+  saveProgress(100)
+}
 
-// 整页滚动：以正文移过可阅读视口的距离计算进度，扣除底部完成按钮。
+// 图文：滚动进度
 const onContentScroll = () => {
+  studyClock.read()
   const el = contentRef.value
   if (!el) return
-  const visibleHeight = window.innerHeight - (completionRef.value?.offsetHeight || 0)
-  const max = el.scrollHeight - visibleHeight
+  const max = el.scrollHeight - el.clientHeight
   if (max <= 0) return
-  const travelled = Math.max(0, -el.getBoundingClientRect().top)
-  progress.value = Math.max(progress.value, Math.min(100, (travelled / max) * 100))
+  progress.value = Math.max(progress.value, Math.min(100, (el.scrollTop / max) * 100))
   if (progress.value >= 70) saveProgress(70) // 滚动到 70% 算 70
 }
 
@@ -190,20 +198,6 @@ const changeReadingSize = (delta) => {
 }
 
 onMounted(async () => {
-  window.addEventListener('scroll', onContentScroll, { passive: true })
-  unsubscribeActivity = subscribeActivity(active => {
-    activityClock.setActive(active)
-    clearInterval(saveTimer)
-    videoSuspended.value = !active
-    if (active) {
-      saveTimer = setInterval(() => {
-        if (activityClock.elapsedMs() >= 30000 && progress.value > 0) saveProgress(progress.value)
-      }, 15000)
-    } else {
-      videoRef.value?.pause()
-      if (activityClock.elapsedMs() >= 30000 && progress.value > 0) saveProgress(progress.value)
-    }
-  })
   try {
     const res = await getCourseDetail(id)
     // 后端返回 { course: {...}, progress: 已有进度 }
@@ -215,15 +209,22 @@ onMounted(async () => {
   } catch (e) {
     // 拦截器已提示
   }
+  if (disposed) return
+  studyClock.setVisible(document.visibilityState === 'visible')
+  if (!course.value.videoUrl) studyClock.read()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  // Save only effective minutes or changed progress.
+  saveTimer = setInterval(() => {
+    saveProgress(progress.value)
+  }, 15000)
 })
 
 onBeforeUnmount(() => {
-  unsubscribeActivity?.()
-  activityClock.setActive(false)
-  window.removeEventListener('scroll', onContentScroll)
+  disposed = true
+  studyClock.setVisible(false)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   if (saveTimer) clearInterval(saveTimer)
   // 离开页面时兜底保存
-  const elapsed = activityClock.elapsedMs() / 1000
-  if (elapsed >= 30 && progress.value > 0) saveProgress(progress.value)
+  saveProgress(progress.value)
 })
 </script>

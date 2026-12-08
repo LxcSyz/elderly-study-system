@@ -62,7 +62,7 @@ public class DailyTipService {
 
         if (records.isEmpty()) {
             // 新手引导：还没有任何学习记录
-            source = "新手引导";
+            source = "欢迎了解";
             if (rec != null) {
                 tipText = "欢迎加入老年学堂！建议您先从《" + rec.getTitle() + "》开始学，一步一步来，学会了生活更方便。";
                 tipCourseId = rec.getId();
@@ -88,16 +88,16 @@ public class DailyTipService {
 
             if (daysSince >= 3) {
                 // 回流唤起
-                source = "回流唤起";
+                source = "好久不见";
                 tipText = "好几天没见到您啦，学堂的课程都在等您呢。";
             } else {
                 // 推荐为空时保持为空，不绕过统一过滤再次推荐已接触的课程。
                 List<String> sources = rec == null || rec.getRecommendationSources() == null
                         ? List.of() : rec.getRecommendationSources();
-                source = sources.contains("content") ? "相似课程推荐"
-                        : sources.contains("als") || sources.contains("item_cf") ? "学习偏好推荐"
-                        : sources.contains("popular") ? "热门课程补充"
-                        : sources.contains("latest") ? "最新课程补充" : "学习建议";
+                source = sources.contains("content") ? "为您推荐"
+                        : sources.contains("als") || sources.contains("item_cf") ? "按您喜好"
+                        : sources.contains("popular") ? "大家都在学"
+                        : sources.contains("latest") ? "新上课程" : "学习建议";
                 tipText = rec != null && rec.getRecommendationReason() != null
                         ? rec.getRecommendationReason() + "。" : "继续保持学习的好习惯，";
             }

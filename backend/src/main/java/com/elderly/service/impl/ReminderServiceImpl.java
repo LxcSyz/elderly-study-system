@@ -131,25 +131,35 @@ public class ReminderServiceImpl implements ReminderService {
 
     /** 根据提醒类型+时间，计算下一次触发时间 */
     static LocalDateTime calcNextTrigger(Reminder r) {
+        return calcNextTrigger(r, LocalDateTime.now());
+    }
+
+    static LocalDateTime calcNextTrigger(Reminder r, LocalDateTime now) {
         LocalTime t = r.getRemindTime() == null ? LocalTime.of(9, 0) : r.getRemindTime();
-        LocalDate today = LocalDate.now();
+        LocalDate today = now.toLocalDate();
         LocalDate targetDate;
 
         switch (r.getRemindType() == null ? "DAILY" : r.getRemindType().toUpperCase()) {
             case "WEEKLY": {
                 int dow = r.getDayOfWeek() == null ? 1 : r.getDayOfWeek();
+                if (dow < 1 || dow > 7) {
+                    throw new BizException("周提醒的星期范围应为 1 至 7");
+                }
                 int javaDow = dow == 7 ? 7 : dow; // 我们约定 1=周一，兼容 7=周日
                 targetDate = today.with(java.time.DayOfWeek.of(javaDow));
-                if (!targetDate.isAfter(today)) {
+                if (!LocalDateTime.of(targetDate, t).isAfter(now)) {
                     targetDate = targetDate.plusWeeks(1);
                 }
                 break;
             }
             case "MONTHLY": {
                 int dom = r.getDayOfMonth() == null ? 1 : r.getDayOfMonth();
+                if (dom < 1 || dom > 31) {
+                    throw new BizException("月提醒的日期范围应为 1 至 31");
+                }
                 int day = Math.min(dom, today.lengthOfMonth());
                 targetDate = today.withDayOfMonth(day);
-                if (!targetDate.isAfter(today)) {
+                if (!LocalDateTime.of(targetDate, t).isAfter(now)) {
                     targetDate = targetDate.plusMonths(1);
                     day = Math.min(dom, targetDate.lengthOfMonth());
                     targetDate = targetDate.withDayOfMonth(day);
@@ -160,7 +170,7 @@ public class ReminderServiceImpl implements ReminderService {
                 // 找今天或明天，过了就设为 null（create 时前端会传一个明确的日期，这里兜底）
                 targetDate = today;
                 LocalDateTime candidate = LocalDateTime.of(targetDate, t);
-                if (!candidate.isAfter(LocalDateTime.now())) {
+                if (!candidate.isAfter(now)) {
                     return null; // 已经过了，标记为已完成
                 }
                 return candidate;
@@ -168,7 +178,7 @@ public class ReminderServiceImpl implements ReminderService {
             case "DAILY":
             default: {
                 LocalDateTime todayAtTime = LocalDateTime.of(today, t);
-                if (!todayAtTime.isAfter(LocalDateTime.now())) {
+                if (!todayAtTime.isAfter(now)) {
                     targetDate = today.plusDays(1);
                 } else {
                     targetDate = today;

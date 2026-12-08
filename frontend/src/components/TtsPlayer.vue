@@ -13,8 +13,7 @@
     </van-button>
     <van-button size="small" round plain @click="cycleSpeed">语速 {{ speed }}x</van-button>
     <van-button v-if="active" size="small" round plain @click="stopAll">停止</van-button>
-    <van-tag v-if="usingBrowser" type="success" class="browser-tag">已使用系统朗读</van-tag>
-    <p v-if="failureReason" class="tts-failure" role="status">{{ failureReason }} 正在尝试设备默认朗读，音色可能与所选音色不同。</p>
+    <van-tag v-if="usingBrowser" type="success" class="browser-tag">已使用浏览器语音</van-tag>
     <!-- 原生播放条：始终可手动点播放，不依赖任何自动播放策略 -->
     <audio
       v-if="audioUrl"
@@ -31,20 +30,18 @@
   </div>
 </template>
 
-<script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { showToast } from 'vant'
 import { ttsGenerate, ttsSegments } from '../api/tts'
-import { createTtsQueue } from '../utils/ttsQueue.mjs'
+import { createTtsQueue } from '../utils/ttsQueue.ts'
 import { useUserStore } from '../store/user'
 import { mediaUrl } from '../utils/api-base'
-import { nativeSpeech } from '../utils/nativeSpeech.mjs'
-import { subscribeActivity } from '../utils/appActivity.mjs'
-import { ttsFailureMessage } from '../utils/ttsFailure.mjs'
 
 const props = defineProps({
   text: { type: String, default: '' },
-  autoPlay: { type: Boolean, default: false }
+  autoPlay: { type: Boolean, default: false },
+  prefetch: { type: Boolean, default: true }
 })
 const store = useUserStore()
 const voiceKey = computed(() => store.userInfo?.voice || 'default')
@@ -59,7 +56,6 @@ const usingBrowser = ref(false)
 const audioUrl = ref('')
 const audioRef = ref(null)
 const active = ref(false)
-const failureReason = ref('')
 let session = 0
 let queue = null
 let segments = []
@@ -67,7 +63,6 @@ let index = 0
 let wantsPlay = false
 let utterance = null
 let planning = null
-let unsubscribe
 
 const mainLabel = computed(() => {
   if (generating.value) return '语音准备中…'
@@ -86,7 +81,6 @@ const stopAll = () => {
   queue = null
   if (utterance) { utterance.onend = null; utterance.onerror = null; utterance = null }
   if (usingBrowser.value) window.speechSynthesis?.cancel()
-  nativeSpeech.stop()
   audioRef.value?.pause()
   audioUrl.value = ''
   active.value = generating.value = playing.value = paused.value = needClick.value = false
@@ -95,19 +89,6 @@ const stopAll = () => {
 
 const browserSpeak = (id) => {
   if (id !== session) return
-  if (nativeSpeech.available()) {
-    queue?.cancel()
-    audioRef.value?.pause()
-    generating.value = false
-    audioUrl.value = ''
-    usingBrowser.value = true
-    playing.value = true
-    paused.value = false
-    nativeSpeech.speak(segments.slice(index).join('') || props.text, speed.value,
-      () => { if (id === session) { playing.value = paused.value = active.value = false; index = 0 } },
-      () => { if (id === session) { playing.value = active.value = false; showToast('请在手机设置中启用中文文字转语音引擎') } })
-    return
-  }
   if (!window.speechSynthesis) {
     generating.value = playing.value = active.value = false
     showToast('语音暂时不可用，请稍后重试')
@@ -168,12 +149,11 @@ const loadSegment = async (id) => {
     await nextTick()
     if (id !== session) return
     // edge 的速率由服务端生成；ChatTTS 由播放器变速，避免重复变速。
-    if (audioRef.value) audioRef.value.playbackRate = url.includes('/tts/prepared/') ? speed.value : (voiceKey.value.startsWith('edge:') ? 1 : speed.value)
+    if (audioRef.value) audioRef.value.playbackRate = voiceKey.value.startsWith('edge:') ? 1 : speed.value
     if (wantsPlay) await playNow()
-  } catch (error) {
+  } catch {
     if (id !== session) return
     generating.value = false
-    failureReason.value = ttsFailureMessage(error)
     if (wantsPlay) browserSpeak(id)
     else { needClick.value = true; usingBrowser.value = true }
   }
@@ -181,7 +161,6 @@ const loadSegment = async (id) => {
 
 const prepare = async (play) => {
   stopAll()
-  failureReason.value = ''
   if (!props.text.trim()) return
   const id = session
   active.value = play
@@ -204,9 +183,8 @@ const prepare = async (play) => {
     })
     if (play) await loadSegment(id)
     else queue.prefetch(0)
-  } catch (error) {
+  } catch {
     if (id !== session) return
-    failureReason.value = ttsFailureMessage(error)
     segments = [props.text]
     index = 0
     generating.value = false
@@ -218,7 +196,7 @@ const onMainClick = () => {
   if (generating.value) return
   if (playing.value) {
     wantsPlay = false
-    if (usingBrowser.value) { if (nativeSpeech.available()) nativeSpeech.stop(); else window.speechSynthesis?.pause() }
+    if (usingBrowser.value) window.speechSynthesis?.pause()
     else audioRef.value?.pause()
     playing.value = false
     paused.value = true
@@ -251,19 +229,18 @@ const onPause = () => {
   paused.value = true
 }
 const onAudioError = () => {
-  if (audioUrl.value && active.value) {
-    failureReason.value = '服务器返回的音频无法加载或播放，请联系管理员检查音频文件。'
-    browserSpeak(session)
-  }
+  if (audioUrl.value && active.value) browserSpeak(session)
 }
 const cycleSpeed = () => {
   const restart = active.value && (playing.value || generating.value)
   speedIdx.value = (speedIdx.value + 1) % SPEEDS.length
   prepare(restart)
 }
-watch([() => props.text, voiceKey, () => props.autoPlay], () => prepare(props.autoPlay), { immediate: true })
-onMounted(() => { unsubscribe = subscribeActivity(active => { if (!active) stopAll() }) })
-onBeforeUnmount(() => { unsubscribe?.(); stopAll() })
+watch([() => props.text, voiceKey, () => props.autoPlay, () => props.prefetch], () => {
+  if (props.autoPlay || props.prefetch) prepare(props.autoPlay)
+  else stopAll()
+}, { immediate: true })
+onBeforeUnmount(stopAll)
 </script>
 
 <style scoped>
@@ -277,7 +254,6 @@ onBeforeUnmount(() => { unsubscribe?.(); stopAll() })
 .browser-tag {
   font-size: 14px;
 }
-.tts-failure { width: 100%; margin: 0; color: #8c3b00; line-height: 1.6; }
 
 /* 原生播放条：宽满一行，方便老年人手动播放 */
 .tts-audio {

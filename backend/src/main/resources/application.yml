@@ -42,10 +42,14 @@ deepseek:
 weather:
   api-host: ${QWEATHER_API_HOST:}
   api-key: ${QWEATHER_API_KEY:}
+asr:
+  enabled: ${ASR_ENABLED:true}
+  url: ${ASR_URL:http://127.0.0.1:10096/transcribe}
+  connect-timeout: 3000
+  read-timeout: 60000
 chattts:
   mode: ${TTS_MODE:http}
   api-url: ${TTS_API_URL:http://127.0.0.1:5050/generate}
-  api-key: ${TTS_API_KEY:}
   startup-warmup: ${TTS_STARTUP_WARMUP:true}
   prewarm-on-startup: ${TTS_PREWARM_ON_STARTUP:true}
   cache-version: ${TTS_CACHE_VERSION:v1}

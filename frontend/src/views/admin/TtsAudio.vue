@@ -2,26 +2,15 @@
   <div class="admin-page">
     <h3 class="page-title">🔊 TTS 音频资源</h3>
     <p class="page-tip">课程朗读、简报收听生成的音频缓存文件（uploads/tts），可试听与删除。</p>
-    <div class="prewarm-card">
-      <div class="prewarm-title">课程预生成音频</div>
-      <p class="prewarm-desc">先导出课程朗读清单，在电脑生成音频，再上传并关联对应分句。课程文字修改后需重新导出生成；旧音频不会用于新文字。预生成音频使用统一普通话音色，语速由播放器调整。</p>
-      <van-button size="small" plain @click="exportManifest">导出课程朗读清单</van-button>
-      <van-field v-model="preparedText" type="textarea" label="对应分句" placeholder="粘贴清单中的完整 text 文字" />
-      <input type="file" accept=".wav,.mp3,.ogg" @change="uploadPrepared" :disabled="preparedUploading" />
-      <p v-if="preparedResult">{{ preparedResult }}</p>
-    </div>
 
     <!-- 语音预热：把老人端全部朗读内容提前合成，老人一点即播 -->
     <div class="prewarm-card">
       <div class="prewarm-title">🚀 老人端语音一键预热</div>
-      <p v-if="progress.generationAvailable === false" class="prewarm-desc" role="status">
-        {{ progress.unavailableReason }}
-      </p>
-      <p v-else class="prewarm-desc">
+      <p class="prewarm-desc">
         提前合成老人界面所有“听全文”内容：全部课程正文与简介、政务政策、消息通知、陪伴话术、积分奖品。
         按所选音色预生成<b>慢速 / 标准 / 快速</b>三档的分段音频。预热成功且参数一致时可直接使用缓存；发布新课程或修改音色参数后请重新预热。
       </p>
-      <van-radio-group v-if="progress.generationAvailable === true" v-model="voiceMode" direction="horizontal" :disabled="progress.running" class="prewarm-modes">
+      <van-radio-group v-model="voiceMode" direction="horizontal" :disabled="progress.running" class="prewarm-modes">
         <van-radio name="default">系统默认音色（推荐）</van-radio>
         <van-radio name="local">全部本地音色（6 种）</van-radio>
         <van-radio name="all">全部音色（在线含三档语速，耗时长）</van-radio>
@@ -31,16 +20,26 @@
           type="primary"
           size="small"
           :loading="progress.running"
-          :disabled="progress.generationAvailable !== true"
           loading-text="预热进行中…"
+          :disabled="progress.running"
           @click="startPrewarm"
-        >{{ progress.generationAvailable === false ? '未启用语音合成' : progress.running ? '预热进行中…' : '开始预热' }}</van-button>
+        >{{ mainBtnText }}</van-button>
+        <van-button
+          v-if="progress.running"
+          type="danger"
+          size="small"
+          plain
+          @click="stopPrewarm"
+        >停止预热</van-button>
         <van-tag v-if="progress.running" type="warning" plain>
           {{ progress.done }}/{{ progress.total }}
           <template v-if="progress.failed">，失败 {{ progress.failed }}</template>
         </van-tag>
+        <van-tag v-else-if="progress.stopped" type="warning" plain>
+          已中断 {{ progress.done }}/{{ progress.total }}，点击“继续预热”从中断点恢复，已生成的不会重复合成
+        </van-tag>
         <van-tag v-else-if="progress.finishedAt" :type="progress.failed ? 'danger' : 'success'" plain>
-          上次已处理 {{ progress.done }} 项，成功 {{ Math.max(0, progress.done - progress.failed) }} 项
+          上次预热完成：{{ progress.done }} 项
           <template v-if="progress.failed">，失败 {{ progress.failed }}</template>
         </van-tag>
       </div>
@@ -87,38 +86,12 @@
   </div>
 </template>
 
-<script setup>
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+<script setup lang="ts">
+import { onMounted, onBeforeUnmount, ref, computed } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { getTtsAudioPage, deleteTtsAudio, uploadTtsAudio } from '../../api/ttsAudio'
-import { startTtsPrewarm, getTtsPrewarmProgress } from '../../api/tts'
+import { startTtsPrewarm, getTtsPrewarmProgress, stopTtsPrewarm } from '../../api/tts'
 import { mediaUrl } from '../../utils/api-base'
-import request from '../../utils/request'
-
-const preparedText = ref('')
-const preparedUploading = ref(false)
-const preparedResult = ref('')
-const exportManifest = async () => {
-  const res = await request.get('/tts/prewarm/course-manifest')
-  const url = URL.createObjectURL(new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url; link.download = 'course-audio-manifest.json'; link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-const uploadPrepared = async event => {
-  const file = event.target.files?.[0]
-  if (!file) return
-  if (!preparedText.value.trim()) { showToast('请先填写对应分句'); event.target.value = ''; return }
-  preparedUploading.value = true
-  preparedResult.value = ''
-  try {
-    const data = new FormData()
-    data.append('text', preparedText.value); data.append('file', file)
-    const res = await request.post('/tts/audio/prepared', data)
-    preparedResult.value = '已关联，课程朗读将自动使用此音频。'
-    showToast('音频关联成功')
-  } finally { preparedUploading.value = false; event.target.value = '' }
-}
 
 const list = ref([])
 const total = ref(0)
@@ -127,7 +100,7 @@ const loaded = ref(false)
 
 // ===== 语音预热 =====
 const voiceMode = ref('default')
-const progress = ref({ running: false, total: 0, done: 0, failed: 0, currentLabel: '', errors: [] })
+const progress = ref({ running: false, stopped: false, total: 0, done: 0, failed: 0, currentLabel: '', finishedAt: '', errors: [] })
 let pollTimer = null
 let observedRunning = false
 
@@ -150,24 +123,22 @@ const refreshProgress = async () => {
       // 仅在本次打开页面观察到任务结束时提示，避免每次进页面都弹
       if (observedRunning && progress.value.finishedAt) {
         observedRunning = false
-        load()
-        showToast(progress.value.failed
-          ? `已处理 ${progress.value.done} 项，失败 ${progress.value.failed} 项，请查看具体原因`
-          : '所选范围预热完成，可播放与预热参数一致的缓存音频')
+        if (!progress.value.stopped) {
+          load()
+          showToast(progress.value.failed
+            ? `预热完成，${progress.value.failed} 项失败（多为在线音色网络问题）`
+            : '预热完成，老人端语音已可秒播')
+        }
       }
     }
   } catch (e) { /* 拦截器已提示 */ }
 }
 
 const startPrewarm = async () => {
-  if (progress.value.generationAvailable !== true) {
-    showToast(progress.value.unavailableReason || '正在核对语音合成配置，请稍后重试')
-    return
-  }
   const tip = voiceMode.value === 'all'
-    ? '将按全部已定义音色及慢速、标准、快速三档合成全部内容。在线音色需联网，可能需要数小时。确定开始？'
+    ? '将合成 6 种本地音色 + 22 种在线音色（在线音色各含慢速/标准/快速三档，共 72 个版本/条文本），需联网，可能需要数小时。确定开始？'
     : voiceMode.value === 'local'
-      ? '将按 6 种本地普通话音色及慢速、标准、快速三档处理全部内容，服务可能复用相同音频，本地推理较慢。确定开始？'
+      ? '将按 6 种本地普通话音色合成全部内容（离线生成，每音色一版），本地推理较慢，请耐心等待。确定开始？'
       : '将按系统默认音色提前合成老人端全部朗读内容。确定开始？'
   try {
     await showConfirmDialog({ title: '开始语音预热', message: tip })
@@ -175,6 +146,25 @@ const startPrewarm = async () => {
   try {
     await startTtsPrewarm(voiceMode.value)
     showToast('预热已开始，可离开本页，后台自动完成')
+    refreshProgress()
+  } catch (e) { /* 拦截器已提示 */ }
+}
+
+// 主按钮文案：进行中 / 继续预热 / 开始预热
+const mainBtnText = computed(() => {
+  if (progress.value.running) return '预热进行中…'
+  if (progress.value.stopped) return '继续预热'
+  return '开始预热'
+})
+
+// 中断预热：已生成缓存保留，下次继续时自动跳过已完成项
+const stopPrewarm = async () => {
+  try {
+    await showConfirmDialog({ title: '停止预热', message: '确定停止当前预热吗？已生成的音频会保留，下次可从中断点继续，不会重复合成。' })
+  } catch { return }
+  try {
+    await stopTtsPrewarm()
+    showToast('已停止，已生成的音频缓存已保留')
     refreshProgress()
   } catch (e) { /* 拦截器已提示 */ }
 }

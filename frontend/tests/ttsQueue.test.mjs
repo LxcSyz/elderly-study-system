@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createTtsQueue } from '../src/utils/ttsQueue.mjs'
+import { createTtsQueue } from '../src/utils/ttsQueue.ts'
 
 test('first segment does not wait for the rest; lookahead and reads share a request', async () => {
   const calls = []

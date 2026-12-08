@@ -5,7 +5,10 @@
     <van-empty v-if="loaded && !list.length" description="还没有收藏课程，去课程里点爱心收藏吧" image-size="100" />
 
     <div class="course-card" v-for="item in list" :key="item.id">
-      <CourseCover class="course-cover" :src="item.cover" :title="item.title" @click="router.push(`/course/${item.id}`)" />
+      <div class="course-cover" :style="coverStyle(item)" @click="router.push(`/course/${item.id}`)">
+        <img v-if="item.cover" :src="mediaUrl(item.cover)" alt="封面" class="cover-img" />
+        <span v-else class="cover-emoji">📖</span>
+      </div>
       <div class="course-info" @click="router.push(`/course/${item.id}`)">
         <div class="course-title">{{ item.title }}</div>
         <div class="course-intro">{{ item.intro }}</div>
@@ -27,16 +30,18 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { getFavorites, removeFavorite } from '../api/favorite'
-import CourseCover from '../components/CourseCover.vue'
+import { mediaUrl } from '../utils/api-base'
 
 const router = useRouter()
 const list = ref([])
 const loaded = ref(false)
+
+const coverStyle = () => ({})
 
 const load = async () => {
   try {

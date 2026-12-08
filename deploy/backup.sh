@@ -6,7 +6,9 @@ database="${BACKUP_DATABASE:-elderly_study}"
 backup_dir="${BACKUP_DIR:-/var/backups/elderly-study}"
 uploads_dir="${UPLOAD_DIR:-/var/lib/elderly-study/uploads}"
 mysql_config="${MYSQL_BACKUP_CONFIG:-/etc/elderly-study/backup.cnf}"
+retention_days="${BACKUP_RETENTION_DAYS:-14}"
 [[ "$database" =~ ^[a-zA-Z0-9_]+$ ]] || { echo 'Invalid database name' >&2; exit 1; }
+[[ "$retention_days" =~ ^[0-9]+$ ]] || { echo 'Invalid retention days' >&2; exit 1; }
 [[ "$backup_dir" = /* && "$uploads_dir" = /* && "$mysql_config" = /* ]] || { echo 'Absolute paths required' >&2; exit 1; }
 [[ -f "$mysql_config" && -d "$uploads_dir" ]] || { echo 'Missing backup config or uploads directory' >&2; exit 1; }
 mkdir -p -- "$backup_dir"
@@ -22,4 +24,8 @@ tar -czf "$uploads_archive.partial" -C "$uploads_dir" .
 tar -tzf "$uploads_archive.partial" > /dev/null
 mv -- "$db_archive.partial" "$db_archive"
 mv -- "$uploads_archive.partial" "$uploads_archive"
+if (( retention_days > 0 )); then
+  find "$backup_dir" -maxdepth 1 -type f \( -name 'database-*.sql.gz' -o -name 'uploads-*.tar.gz' \) -mtime +"$retention_days" -delete
+  find "$backup_dir" -maxdepth 1 -type f -name '*.partial' -mtime +1 -delete
+fi
 printf 'Backup completed: %s\n' "$stamp"

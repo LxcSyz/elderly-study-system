@@ -1,7 +1,6 @@
 package com.elderly.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
@@ -14,7 +13,6 @@ public class RegisterDTO {
     private String username;
 
     @NotBlank(message = "密码不能为空")
-    @Size(min = 6, max = 72, message = "密码请设置6至72个字符")
     private String password;
 
     /** 昵称(可选，默认取用户名) */

@@ -83,9 +83,10 @@ GEN_PARAMS = dict(
 _overrides = os.environ
 for _k, _kk in [('oral','refine_oral'),('laugh','refine_laugh'),('break','refine_break'),
                 ('temp','temperature'),('topp','top_P'),('topk','top_K'),('speed','speed_slider')]:
-    if _k in _overrides:
+    _val = _overrides.get(_k) or _overrides.get(_k.upper())
+    if _val is not None:
         try:
-            GEN_PARAMS[_kk] = float(_overrides[_k]) if '.' in _overrides[_k] else int(_overrides[_k])
+            GEN_PARAMS[_kk] = float(_val) if '.' in _val else int(_val)
             log.info('参数覆盖 %s=%s（来自环境变量）', _kk, GEN_PARAMS[_kk])
         except ValueError:
             pass

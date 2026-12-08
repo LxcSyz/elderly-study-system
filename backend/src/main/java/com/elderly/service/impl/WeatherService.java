@@ -72,7 +72,7 @@ public class WeatherService {
             if (sameRegion(candidate.path("adm1").asText(), user.getProvince()) &&
                     sameRegion(candidate.path("adm2").asText(), user.getCity())) { location = candidate; break; }
         }
-        if (location == null) return state("UNAVAILABLE", "未能准确匹配常住地区，请检查地区设置");
+        if (location == null) return state("UNAVAILABLE", "没能找到您所在的地区，请到设置里确认一下地区");
         String lat = location.path("lat").asText(), lon = location.path("lon").asText();
         double latitude = Double.parseDouble(lat), longitude = Double.parseDouble(lon);
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) throw new IllegalStateException();

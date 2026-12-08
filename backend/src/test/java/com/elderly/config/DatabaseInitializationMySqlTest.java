@@ -55,12 +55,10 @@ class DatabaseInitializationMySqlTest {
     }
     @Test @Order(1) void emptyDatabaseMigratesWithRestrictedAccountsAndBootstrapsAdmin() throws Exception {
         Flyway flyway = migrations();
-        int pending = flyway.info().pending().length;
-        assertTrue(pending > 0);
-        assertEquals(pending, flyway.migrate().migrationsExecuted);
+        assertEquals(24, flyway.migrate().migrationsExecuted);
         assertEquals(0, flyway.migrate().migrationsExecuted);
         JdbcTemplate jdbc = new JdbcTemplate(application());
-        assertEquals(flyway.info().current().getVersion().toString(), jdbc.queryForObject("SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1", String.class));
+        assertEquals("24", jdbc.queryForObject("SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1", String.class));
         assertEquals(21, jdbc.queryForObject("SELECT COUNT(*) FROM course_info", Integer.class));
         assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM sys_role", Integer.class));
         for (String table : List.of("sys_user", "study_log", "study_record", "ai_question_record", "analysis_result"))
@@ -91,7 +89,7 @@ class DatabaseInitializationMySqlTest {
         }
         Flyway flyway = migrations();
         flyway.baseline(); // 默认版本1，模拟既有项目的显式基线。
-        assertEquals(flyway.info().pending().length, flyway.migrate().migrationsExecuted);
+        assertEquals(23, flyway.migrate().migrationsExecuted);
         JdbcTemplate jdbc = new JdbcTemplate(application());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE id=77", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM study_log WHERE user_id=77 AND study_time=5", Integer.class));

@@ -23,8 +23,10 @@ public class Prize {
 
     private String cover;
 
+    @jakarta.validation.constraints.Min(value = 0, message = "兑换积分不能为负数")
     private Integer pointsCost;
 
+    @jakarta.validation.constraints.Min(value = 0, message = "库存不能为负数")
     private Integer stock;
 
     private String description;

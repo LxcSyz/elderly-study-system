@@ -1,6 +1,6 @@
 # 首次部署顺序
 
-本文是新服务器的部署指南，不代表现有线上状态；试用服务器的历史部署另有记录。本发布包包含后端、前端、版本迁移、环境模板和服务模板；默认不包含待核验课程媒体、数据库用户记录、实际密钥、开发机配置或语音模型。
+当前阶段没有目标服务器。本发布包已准备后端、前端、版本迁移、29个预置课程图片、环境模板和服务模板；不包含数据库用户记录、实际密钥、开发机配置或语音模型。
 
 ## 1. 确认环境
 
@@ -33,8 +33,7 @@ MySQL管理账号登录后，参考 `deploy/mysql-users.sql.example` 替换密�
 sudo install -m 0644 backend.jar /opt/elderly-study/backend.jar
 sudo cp -R deploy /opt/elderly-study/
 sudo cp -R frontend/. /var/www/elderly-study/
-# 默认包可能没有 uploads；仅在目录存在且确认素材可使用时复制。
-if [ -d uploads ]; then sudo cp -R uploads/. /var/lib/elderly-study/uploads/; fi
+sudo cp -R uploads/. /var/lib/elderly-study/uploads/
 sudo chown -R elderly:elderly /var/lib/elderly-study/uploads
 sudo install -m 0600 deploy/backend.env.example /etc/elderly-study/backend.env
 ```
@@ -52,7 +51,7 @@ sudo systemctl enable --now elderly-study
 sudo journalctl -u elderly-study -n 100 --no-pager
 ```
 
-空库会从 V1 执行到当前源码最新迁移，初始用户数为0；启用首次管理员配置后再创建管理员，存储 BCrypt 密码哈希。任何迁移错误先停下来查看日志，不要删除 Flyway 历史或随意执行 repair。已有数据库须先按 `docs/server-deployment.md` 核验版本，不直接套用空库流程。
+空库会从 V1 执行到 V24，初始用户数为0；启用首次管理员配置后再创建管理员，存储 BCrypt 密码哈希。任何迁移错误先停下来查看日志，不要删除 Flyway 历史或随意执行 repair。已有数据库须先按 `docs/server-deployment.md` 核验版本，不直接套用空库流程。
 
 管理员登录验证成功后，关闭 `BOOTSTRAP_ADMIN_ENABLED`、移除管理员用户名与密码配置值并重启。重复启动不会重置已有管理员密码。
 
@@ -64,8 +63,6 @@ sudo journalctl -u elderly-study -n 100 --no-pager
 
 ## 重新构建发布包
 
-若使用 `deploy/install-small-server.sh` 安装到自己的服务器，必须显式提供 `APP_PUBLIC_IP` 和 `INITIAL_ADMIN_USERNAME`；文档示例 IP 不能直接用于安装。该脚本仅用于空白服务器，不用于覆盖既有部署。
-
 ```powershell
 mvn -f spark-analysis/pom.xml install
 mvn -f backend/pom.xml package
@@ -74,7 +71,3 @@ python tools/package_server.py --backend-jar backend/target/elderly-study-backen
 ```
 
 若开发服务锁定 `backend/target`，可使用 `-Delderly.build.directory=绝对路径` 指定独立构建目录，并将其中的新 jar 传给打包工具。工具拒绝缺少V1或首次管理员组件的旧 jar。发布包及 SHA256 校验文件默认输出到 `work/releases/`。
-# 媒体公开范围更新（2026-11-03）
-
-现有课程媒体没有自制记录或转载授权，默认部署包不包含这些文件；本指南中的uploads复制步骤仅适用于含已核验媒体的可选发布包。只有取得全部素材许可证据后才使用 `tools/package_server.py --include-verified-media`。公开源码请使用 `tools/prepare_public_release.py`，见 [素材核验](media-rights.md)。
-

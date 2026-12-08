@@ -9,17 +9,17 @@
     </van-nav-bar>
 
     <!-- 封面（cover 为空显示占位） -->
-    <CourseCover class="detail-cover" :src="course.cover" :title="course.title">
+    <div class="detail-cover" :style="coverStyle">
+      <span v-if="!course.cover" class="detail-cover-emoji">📖</span>
       <div class="cover-shade"></div>
       <div class="cover-caption">
         <span>{{ categoryName || '数字学习' }}</span>
         <span>{{ course.videoUrl ? '▶ 视频课程' : '📄 图文课程' }}</span>
       </div>
-    </CourseCover>
+    </div>
 
     <div class="detail-body">
       <h2 class="page-title">{{ course.title }}</h2>
-      <p class="course-intro-text">{{ course.intro || '暂无简介' }}</p>
       <div class="detail-tags">
         <van-tag type="primary" size="medium">⏱ {{ course.duration || 0 }} 分钟</van-tag>
         <van-tag type="success" size="medium">+{{ course.points || 0 }} 积分</van-tag>
@@ -40,9 +40,9 @@
       <p>{{ progress >= 100 ? '您已完成本课程，随时可以再复习一次。' : '您上次学到这里，继续学习吧。' }}</p>
     </div>
 
-    <div class="detail-section course-preview" v-if="contentSummary">
-      <h3>本节内容</h3>
-      <p>{{ contentSummary }}</p>
+    <div class="detail-section course-intro" v-if="course.intro">
+      <h3>课程简介</h3>
+      <p>{{ course.intro }}</p>
     </div>
 
     <div class="detail-section learn-tips">
@@ -70,7 +70,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
@@ -78,7 +78,6 @@ import { getCourseDetail } from '../api/course'
 import { getCategoryList } from '../api/category'
 import { addFavorite, removeFavorite } from '../api/favorite'
 import TtsPlayer from '../components/TtsPlayer.vue'
-import CourseCover from '../components/CourseCover.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -108,6 +107,12 @@ const toggleFavorite = async () => {
     favLoading.value = false
   }
 }
+
+const coverStyle = computed(() =>
+  course.value.cover
+    ? { backgroundImage: `url(${course.value.cover})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : {}
+)
 
 const categoryName = computed(() => {
   // 后端详情接口已填充分类名，优先使用

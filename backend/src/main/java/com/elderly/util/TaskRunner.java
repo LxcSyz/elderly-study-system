@@ -2,8 +2,6 @@ package com.elderly.util;
 
 import com.elderly.common.BizException;
 import com.elderly.config.SparkConfig;
-import com.elderly.spark.AnalysisJobMain;
-import com.elderly.spark.Args;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -16,7 +14,7 @@ import java.util.function.Supplier;
 
 /**
  * 分析任务统一入口：
- * 导出不可变快照 CSV，按配置在本地或 YARN 执行，统一解析 TSV；批次内快照复用。
+ * 仅 YARN模式：导出不可变快照 CSV -> SSH 提交 -> 取回 TSV；批次内快照复用。
  */
 @Slf4j
 @Component
@@ -66,7 +64,7 @@ public class TaskRunner {
         try {
             // 后端统一走不可变快照，避免各任务 JDBC 取到不同时间的数据。
             Path input = batchInput == null ? csvExporter.export() : batchInput;
-            return runAnalysis(taskName, input);
+            return runOnYarn(taskName, input);
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
@@ -77,9 +75,9 @@ public class TaskRunner {
     }
 
     /**
-     * 本地内嵌或 SSH 提交 YARN；两条路径使用相同的输出表头校验。
+     * YARN模式：SSH提交到集群，取回合并后的TSV结果文件并解析
      */
-    private Map<String, List<Map<String, String>>> runAnalysis(String taskName, Path input) {
+    private Map<String, List<Map<String, String>>> runOnYarn(String taskName, Path input) {
         // 传给YarnSubmitUtil的输出名称列表，必须和spark-analysis模块各AnalysisTask的outputs()/TsvOutput.write子目录名保持一致
         List<String> outputNames = switch (taskName) {
             case "kmeans" -> List.of("kmeans", "kmeans_metrics");
@@ -93,25 +91,7 @@ public class TaskRunner {
             default -> throw new BizException("未配置该任务输出列表:" + taskName);
         };
 
-        Map<String, Path> files;
-        if ("local".equalsIgnoreCase(sparkConfig.getMode())) {
-            String master = sparkConfig.getMasterUrl();
-            if (master == null || !master.matches("local(?:\\[(?:[1-9][0-9]*|\\*)\\])?")) {
-                throw new BizException("本地分析必须配置 local 或 local[n] 类型的 Spark master");
-            }
-            Path output = input.toAbsolutePath().getParent().resolve("out").resolve(taskName);
-            AnalysisJobMain.run(Args.parse(new String[]{
-                    "--task", taskName, "--input", input.toAbsolutePath().toString(),
-                    "--output", output.toString(), "--master", master,
-                    "--shuffle-partitions", "2"
-            }));
-            files = new LinkedHashMap<>();
-            for (String name : outputNames) files.put(name, output.resolve(name).resolve("part-00000"));
-        } else if ("yarn".equalsIgnoreCase(sparkConfig.getMode())) {
-            files = yarnSubmitUtil.submitSnapshot(taskName, outputNames, input);
-        } else {
-            throw new BizException("不支持的 Spark 执行模式：" + sparkConfig.getMode());
-        }
+        Map<String, Path> files = yarnSubmitUtil.submitSnapshot(taskName, outputNames, input);
         Map<String, List<Map<String, String>>> result = new LinkedHashMap<>();
         for (Map.Entry<String, Path> e : files.entrySet()) {
             result.put(e.getKey(), TsvResultParser.parseFile(e.getValue(), expectedColumns(e.getKey())));

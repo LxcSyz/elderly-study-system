@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { recentStudyTrend } from '../src/utils/studyTrend.mjs'
+import { recentStudyTrend } from '../src/utils/studyTrend.ts'
 
 test('uses 30 calendar days, filters old rows and fills gaps only in analyzed window', () => {
   const rows = recentStudyTrend([

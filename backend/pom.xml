@@ -185,22 +185,12 @@
     <build>
         <directory>${elderly.build.directory}</directory>
         <resources>
-            <resource><directory>../shared</directory><targetPath>shared</targetPath>
-                <includes><include>admin-navigation.json</include></includes>
-            </resource>
             <resource><directory>src/main/resources</directory></resource>
             <resource><directory>../shared</directory><targetPath>tts</targetPath>
                 <includes><include>course-tutorials.json</include></includes>
             </resource>
         </resources>
         <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <argLine>--add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED</argLine>
-                </configuration>
-            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

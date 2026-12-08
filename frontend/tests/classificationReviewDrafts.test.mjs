@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ClassificationReviewDrafts } from '../src/utils/classificationReviewDrafts.mjs'
+import { ClassificationReviewDrafts } from '../src/utils/classificationReviewDrafts.ts'
 
 const first = { id: '1', question: '微信支付怎么操作', category: null, reviewToken: null }
 const second = { id: '2', question: '怎么设置字体', category: null, reviewToken: null }

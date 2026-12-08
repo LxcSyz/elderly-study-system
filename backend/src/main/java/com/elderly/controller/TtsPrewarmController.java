@@ -24,11 +24,6 @@ public class TtsPrewarmController {
 
     private final TtsPrewarmService ttsPrewarmService;
 
-    @GetMapping("/course-manifest")
-    public Result<java.util.List<Map<String, String>>> courseManifest() {
-        return Result.success(ttsPrewarmService.courseManifest());
-    }
-
     /** 启动预热；body: {"mode": "default|local|all|具体音色key"}，缺省 default */
     @PostMapping
     public Result<Map<String, Object>> start(@RequestBody(required = false) Map<String, String> body) {
@@ -40,6 +35,13 @@ public class TtsPrewarmController {
     /** 查询预热进度 */
     @GetMapping("/progress")
     public Result<Map<String, Object>> progress() {
+        return Result.success(ttsPrewarmService.progress());
+    }
+
+    /** 中断正在进行的预热；已生成缓存保留，重新开始会自动跳过已完成项 */
+    @PostMapping("/stop")
+    public Result<Map<String, Object>> stop() {
+        ttsPrewarmService.stop();
         return Result.success(ttsPrewarmService.progress());
     }
 }

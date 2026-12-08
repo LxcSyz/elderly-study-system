@@ -47,6 +47,62 @@ public class TtsServiceImpl implements TtsService {
     }
 
     /**
+     * 预检查缓存：复用 generate() 的默认参数解析逻辑（与合成时用的 key 完全一致），
+     * 再委托 ChatTtsUtil.exists() 做磁盘检查。
+     */
+    @Override
+    public boolean exists(String text, Double speed, String voice, String rate, String volume, String pitch) {
+        voice = resolveVoice(voice);
+        speed = resolveSpeed(speed);
+        rate = resolveRate(rate);
+        volume = resolveVolume(volume);
+        pitch = resolvePitch(pitch);
+        // edge-tts 在线音色：三档语速映射为 rate，与 generate() 保持一致
+        if (voice.startsWith("edge:")) {
+            String speedRate = mapSpeedToEdgeRate(speed);
+            if (speedRate != null) {
+                rate = speedRate;
+            }
+        }
+        return chatTtsUtil.exists(text, speed, voice, rate, volume, pitch);
+    }
+
+    private String resolveVoice(String voice) {
+        if (voice == null || voice.isBlank()) {
+            return sysConfigService.get("tts_default_voice", "default");
+        }
+        return voice;
+    }
+
+    private Double resolveSpeed(Double speed) {
+        if (speed == null) {
+            return sysConfigService.getDouble("tts_speed", 1.0);
+        }
+        return speed;
+    }
+
+    private String resolveRate(String rate) {
+        if (rate == null) {
+            return sysConfigService.get("tts_rate", "");
+        }
+        return rate;
+    }
+
+    private String resolveVolume(String volume) {
+        if (volume == null) {
+            return sysConfigService.get("tts_volume", "");
+        }
+        return volume;
+    }
+
+    private String resolvePitch(String pitch) {
+        if (pitch == null) {
+            return sysConfigService.get("tts_pitch", "");
+        }
+        return pitch;
+    }
+
+    /**
      * 老人端语速档位 → edge-tts rate 百分比。
      * 0.8x→-20%，1.3x→+30%；标准档（1.0）返回 null，沿用后台 tts_rate 配置。
      * 注意：本地 ChatTTS 不支持变速，该映射仅对 edge 在线音色生效。

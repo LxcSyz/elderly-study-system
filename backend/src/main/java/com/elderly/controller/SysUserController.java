@@ -6,7 +6,6 @@ import com.elderly.dto.ResetPwdDTO;
 import com.elderly.entity.SysUser;
 import com.elderly.service.SysUserService;
 import lombok.RequiredArgsConstructor;
-import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,10 +57,10 @@ public class SysUserController {
         return Result.success();
     }
 
-    /** 由管理员明确设置新密码。 */
+    /** 重置密码为 123456 */
     @PutMapping("/resetPwd")
-    public Result<Void> resetPwd(@Valid @RequestBody ResetPwdDTO dto) {
-        sysUserService.resetPwd(dto.getId(), dto.getNewPassword());
+    public Result<Void> resetPwd(@RequestBody ResetPwdDTO dto) {
+        sysUserService.resetPwd(dto.getId());
         return Result.success();
     }
 }

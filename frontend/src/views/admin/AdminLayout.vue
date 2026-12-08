@@ -19,7 +19,7 @@
     <van-popup v-model:show="showMenu" position="left" class="admin-mobile-menu" teleport="body">
       <div class="admin-menu-heading">管理工作台<van-button icon="cross" size="small" aria-label="关闭菜单" @click="showMenu = false" /></div>
       <nav aria-label="管理功能">
-        <button v-for="item in ALL_MENUS" :key="item.path" type="button" :class="{ selected: route.path === item.path }" :aria-current="route.path === item.path ? 'page' : undefined" @click="router.push(item.path); showMenu = false">{{ item.title }}</button>
+        <button v-for="item in visibleMenus" :key="item.path" type="button" :class="{ selected: route.path === item.path }" :aria-current="route.path === item.path ? 'page' : undefined" @click="router.push(item.path); showMenu = false">{{ item.title }}</button>
       </nav>
     </van-popup>
 
@@ -27,7 +27,7 @@
       <!-- 侧边菜单 -->
       <van-sidebar v-model="active" class="admin-sidebar" @change="onSidebarChange">
         <van-sidebar-item
-          v-for="item in ALL_MENUS"
+          v-for="item in visibleMenus"
           :key="item.path"
           :title="item.title"
         />
@@ -41,10 +41,11 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../../store/user'
+import { canAccessAdminPage } from '../../utils/adminAccess'
 import { logoutApi } from '../../api/auth'
 import { showConfirmDialog } from 'vant'
 
@@ -52,7 +53,26 @@ const route = useRoute()
 const router = useRouter()
 const store = useUserStore()
 
-const ALL_MENUS = computed(() => store.managementMenus || [])
+const ALL_MENUS = [
+  { title: '📊 数据看板', path: '/admin/dashboard' },
+  { title: '⚡ Spark任务', path: '/admin/spark-tasks' },
+  { title: '分类人工复核', path: '/admin/classification-review' },
+  { title: '👥 用户管理', path: '/admin/users' },
+  { title: '📚 课程管理', path: '/admin/courses' },
+  { title: '🗂 分类管理', path: '/admin/categories' },
+  { title: '📢 公告资讯', path: '/admin/announcements' },
+  { title: '✅ 审核问答库', path: '/admin/faq' },
+  { title: '🎁 积分福利', path: '/admin/prizes' },
+  { title: '💬 陪伴话术与提醒', path: '/admin/companion' },
+  { title: '🔊 TTS音频', path: '/admin/tts-audio' },
+  { title: '📖 数据字典', path: '/admin/dict' },
+  { title: '🛡 角色权限', path: '/admin/roles' },
+  { title: '📝 操作日志', path: '/admin/logs' },
+  { title: '⚙️ 系统设置', path: '/admin/settings' },
+  { title: '👤 个人中心', path: '/admin/profile' }
+]
+
+const visibleMenus = computed(() => ALL_MENUS.filter(item => canAccessAdminPage(store.roleKey, item.path)))
 
 const active = ref(0)
 const showMenu = ref(false)
@@ -61,14 +81,15 @@ const showMenu = ref(false)
 watch(
   () => route.path,
   (p) => {
-    const i = ALL_MENUS.value.findIndex((m) => m.path === p)
+    // 支持子路由高亮，如 /admin/courses/new 或 /admin/courses/:id/edit 都高亮 /admin/courses
+    const i = visibleMenus.value.findIndex((m) => p === m.path || p.startsWith(m.path + '/'))
     if (i >= 0) active.value = i
   },
   { immediate: true }
 )
 
 const onSidebarChange = (i) => {
-  router.push(ALL_MENUS.value[i].path)
+  router.push(visibleMenus.value[i].path)
 }
 
 // 退出登录

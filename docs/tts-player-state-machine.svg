@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#71717A"/>
+    </marker>
+    <marker id="arrow-brand" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#02743B"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1600" height="900" fill="#FFFFFF"/>
+
+  <text x="80" y="88" font-size="38" font-weight="700" fill="#171717">「听全文」播放状态机：会话号 + 主动中断</text>
+  <text x="80" y="132" font-size="20" fill="#52525B">任何时刻只允许一条有效播放主线；用户改主意时，先把旧会话作废，再开新会话</text>
+
+  <!-- 右侧：两条防线 -->
+  <rect x="1000" y="270" width="520" height="330" rx="14" fill="#F7F7F8" stroke="#E4E4E7" stroke-width="1.5"/>
+  <text x="1030" y="320" font-size="20" font-weight="600" fill="#171717">两条防线，缺一不可</text>
+  <line x1="1030" y1="348" x2="1490" y2="348" stroke="#E4E4E7" stroke-width="1"/>
+
+  <circle cx="1046" cy="390" r="14" fill="#E5FFF2" stroke="#02743B" stroke-width="1.5"/>
+  <text x="1046" y="396" font-size="15" font-weight="600" fill="#004D26" text-anchor="middle">1</text>
+  <text x="1074" y="396" font-size="17" font-weight="600" fill="#171717">逻辑作废：结果回来先对号</text>
+  <text x="1074" y="426" font-size="14" fill="#52525B">所有异步结果先核对是否仍是最新会话，</text>
+  <text x="1074" y="450" font-size="14" fill="#52525B">不是就丢弃，不播放、不改界面。</text>
+
+  <circle cx="1046" cy="498" r="14" fill="#E5FFF2" stroke="#02743B" stroke-width="1.5"/>
+  <text x="1046" y="504" font-size="15" font-weight="600" fill="#004D26" text-anchor="middle">2</text>
+  <text x="1074" y="504" font-size="17" font-weight="600" fill="#171717">物理中断：别让旧任务白跑</text>
+  <text x="1074" y="534" font-size="14" fill="#52525B">主动断开在途请求、清空待办与预取缓存，</text>
+  <text x="1074" y="558" font-size="14" fill="#52525B">真正释放浏览器与合成服务的资源。</text>
+
+  <text x="1030" y="586" font-size="13" fill="#71717A">缺一：要么串音，要么越点越卡</text>
+
+  <!-- 状态盒 -->
+  <g>
+    <rect x="80" y="300" width="200" height="96" rx="14" fill="#F7F7F8" stroke="#D4D4D8" stroke-width="1.5"/>
+    <text x="104" y="344" font-size="20" font-weight="600" fill="#171717">空闲</text>
+    <text x="104" y="374" font-size="13.5" fill="#52525B">无音频 · 无在途请求</text>
+  </g>
+  <g>
+    <rect x="400" y="300" width="200" height="96" rx="14" fill="#F7F7F8" stroke="#D4D4D8" stroke-width="1.5"/>
+    <text x="424" y="344" font-size="20" font-weight="600" fill="#171717">生成中</text>
+    <text x="424" y="374" font-size="13.5" fill="#52525B">分句 + 合成第一段</text>
+  </g>
+  <g>
+    <rect x="720" y="300" width="200" height="96" rx="14" fill="#F7F7F8" stroke="#D4D4D8" stroke-width="1.5"/>
+    <text x="744" y="342" font-size="20" font-weight="600" fill="#171717">播放中</text>
+    <text x="744" y="368" font-size="13.5" fill="#52525B">逐段衔接 · 预取下一段</text>
+    <text x="744" y="388" font-size="13.5" fill="#52525B">最后一段结束 → 空闲</text>
+  </g>
+  <g>
+    <rect x="400" y="520" width="200" height="96" rx="14" fill="#F7F7F8" stroke="#D4D4D8" stroke-width="1.5"/>
+    <text x="424" y="564" font-size="20" font-weight="600" fill="#171717">待手动点击</text>
+    <text x="424" y="594" font-size="13.5" fill="#52525B">自动播放被策略拦截</text>
+  </g>
+  <g>
+    <rect x="720" y="700" width="200" height="96" rx="14" fill="#F7F7F8" stroke="#D4D4D8" stroke-width="1.5"/>
+    <text x="744" y="744" font-size="20" font-weight="600" fill="#171717">暂停</text>
+    <text x="744" y="774" font-size="13.5" fill="#52525B">音频已就绪，可继续</text>
+  </g>
+
+  <!-- 正常流转 -->
+  <line x1="280" y1="348" x2="396" y2="348" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="340" y="336" font-size="13.5" fill="#52525B" text-anchor="middle">点「听全文」</text>
+
+  <line x1="600" y1="348" x2="716" y2="348" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="658" y="336" font-size="13.5" fill="#52525B" text-anchor="middle">自动播放成功</text>
+
+  <line x1="500" y1="396" x2="500" y2="516" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="514" y="468" font-size="13.5" fill="#52525B">被策略拦截</text>
+
+  <line x1="600" y1="545" x2="748" y2="404" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <line x1="820" y1="396" x2="820" y2="696" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="806" y="620" font-size="13.5" fill="#52525B" text-anchor="end">点暂停</text>
+
+  <line x1="900" y1="700" x2="900" y2="400" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="914" y="620" font-size="13.5" fill="#52525B">继续</text>
+
+  <path d="M800 300 V250 Q800 240 790 240 H510 Q500 240 500 250 V296" fill="none" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="650" y="226" font-size="13.5" fill="#52525B" text-anchor="middle">本段结束 · 还有下一段</text>
+
+  <!-- 焦点：意图变更 -->
+  <line x1="330" y1="690" x2="330" y2="400" stroke="#02743B" stroke-width="2.4" marker-end="url(#arrow-brand)"/>
+  <text x="318" y="560" font-size="13.5" fill="#004D26" text-anchor="end">意图变更</text>
+
+  <rect x="80" y="690" width="300" height="110" rx="14" fill="#FFFFFF" stroke="#02743B" stroke-width="2"/>
+  <text x="104" y="726" font-size="17" font-weight="600" fill="#004D26">任意朗读状态</text>
+  <text x="104" y="754" font-size="13.5" fill="#171717">换语速 / 换音色 / 切页</text>
+  <text x="104" y="778" font-size="13.5" fill="#52525B">旧会话作废 · 断开在途请求</text>
+
+  <text x="1000" y="660" font-size="13.5" fill="#52525B">合成失败 → 浏览器语音兜底</text>
+  <text x="1000" y="684" font-size="13.5" fill="#52525B">（仅浏览器有效；APP 内靠服务端缓存）</text>
+
+  <!-- 图例 -->
+  <line x1="80" y1="846" x2="122" y2="846" stroke="#71717A" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="136" y="852" font-size="13.5" fill="#52525B">会话内正常流转</text>
+  <line x1="330" y1="846" x2="372" y2="846" stroke="#02743B" stroke-width="2.4" marker-end="url(#arrow-brand)"/>
+  <text x="386" y="852" font-size="13.5" fill="#52525B">意图变更 → 作废旧会话（逻辑 + 物理两层）</text>
+</svg>

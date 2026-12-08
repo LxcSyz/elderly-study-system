@@ -27,10 +27,6 @@ public final class AnalysisJobMain {
                 .config("spark.sql.shuffle.partitions", String.valueOf(args.shufflePartitions));
         if (args.master != null && !args.master.isEmpty()) {
             b = b.master(args.master);
-            if (args.master.equals("local") || args.master.startsWith("local[")) {
-                b = b.config("spark.driver.bindAddress", "127.0.0.1")
-                        .config("spark.driver.host", "127.0.0.1");
-            }
         }
         SparkSession spark = b.getOrCreate();
         try {

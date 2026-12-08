@@ -95,7 +95,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { showToast, showConfirmDialog } from 'vant'
 import { createReminder, deleteReminder, listReminders, toggleReminder, updateReminder, listEnabledTemplates, useReminderTemplate } from '../api/reminder'

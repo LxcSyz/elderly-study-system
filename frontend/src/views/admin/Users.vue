@@ -32,7 +32,7 @@
     </van-list>
 
     <!-- 新增/编辑弹窗 -->
-    <van-popup v-model:show="showPopup" position="bottom" round @closed="form.password = ''">
+    <van-popup v-model:show="showPopup" position="bottom" round>
       <div class="popup-body">
         <h3 class="page-title">{{ isEdit ? '编辑用户' : '新增用户' }}</h3>
         <van-form @submit="saveUser">
@@ -47,7 +47,7 @@
             v-model="form.password"
             type="password"
             label="密码"
-            :placeholder="isEdit ? '不修改请留空' : '请设置至少12字符的密码'"
+            :placeholder="isEdit ? '不修改请留空' : '请输入密码（默认 123456）'"
           />
           <van-field v-model="form.nickname" label="昵称" placeholder="请输入昵称" />
           <van-field v-model="form.phone" label="手机号" type="tel" placeholder="请输入手机号" />
@@ -63,21 +63,6 @@
           </van-field>
           <div class="form-actions">
             <van-button block type="primary" native-type="submit" size="large">保存</van-button>
-          </div>
-        </van-form>
-      </div>
-    </van-popup>
-
-    <van-popup v-model:show="showReset" position="bottom" round :close-on-click-overlay="!resetting" @closed="clearReset">
-      <div class="popup-body">
-        <h3 class="page-title">重置「{{ resetTarget?.username }}」的密码</h3>
-        <p>请单独告知本人新密码，并提醒其登录后修改。</p>
-        <van-form @submit="submitReset">
-          <van-field v-model="resetPassword" type="password" label="新密码" autocomplete="new-password" :disabled="resetting" placeholder="至少12字符" />
-          <van-field v-model="resetConfirm" type="password" label="确认密码" autocomplete="new-password" :disabled="resetting" placeholder="再次输入新密码" />
-          <div class="form-actions">
-            <van-button block type="primary" native-type="submit" :loading="resetting">确认重置</van-button>
-            <van-button block native-type="button" :disabled="resetting" @click="showReset = false">取消</van-button>
           </div>
         </van-form>
       </div>
@@ -124,13 +109,12 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { addUser, deleteUser, getUserList, resetUserPwd, updateUser } from '../../api/user'
 import { getRoleList } from '../../api/role'
 import { getUserStudyRecords, getUserStudyLogs } from '../../api/study'
-import { managedPasswordError } from '../../utils/managedPassword.mjs'
 
 const list = ref([])
 const page = ref(1)
@@ -245,10 +229,6 @@ const openEdit = (u) => {
 }
 
 const saveUser = async () => {
-  if (!isEdit.value || form.password) {
-    const error = managedPasswordError(form.password)
-    if (error) { showToast(error); return }
-  }
   if (!form.username) {
     showToast('请输入账号')
     return
@@ -264,7 +244,7 @@ const saveUser = async () => {
     } else {
       await addUser({
         username: form.username,
-        password: form.password,
+        password: form.password || '123456',
         nickname: form.nickname || form.username,
         phone: form.phone,
         roleId: form.roleId
@@ -291,35 +271,21 @@ const toggleStatus = async (u) => {
 }
 
 // ---------- 重置密码 ----------
-const showReset = ref(false)
-const resetting = ref(false)
-const resetTarget = ref(null)
-const resetPassword = ref('')
-const resetConfirm = ref('')
-const clearReset = () => {
-  resetTarget.value = null
-  resetPassword.value = ''
-  resetConfirm.value = ''
-}
-const resetPwd = (user) => {
-  clearReset()
-  resetTarget.value = user
-  showReset.value = true
-}
-const submitReset = async () => {
-  if (resetting.value || !resetTarget.value) return
-  const error = managedPasswordError(resetPassword.value)
-  if (error) { showToast(error); return }
-  if (resetPassword.value !== resetConfirm.value) { showToast('两次输入的密码不一致'); return }
-  resetting.value = true
+const resetPwd = async (u) => {
   try {
-    await resetUserPwd({ id: resetTarget.value.id, newPassword: resetPassword.value })
-    showToast('密码已重置，请告知本人并提醒修改')
-    showReset.value = false
-    clearReset()
+    await showConfirmDialog({
+      title: '重置密码',
+      message: `确定将「${u.username}」的密码重置为 123456 吗？`
+    })
+  } catch (e) {
+    return // 用户取消
+  }
+  try {
+    await resetUserPwd({ id: u.id, password: '123456' })
+    showToast('密码已重置为 123456')
   } catch (e) {
     // 拦截器已提示
-  } finally { resetting.value = false }
+  }
 }
 
 // ---------- 删除 ----------

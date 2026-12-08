@@ -14,20 +14,18 @@
   <span v-if="false" aria-hidden="true"></span>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
-import { showDialog, showConfirmDialog } from 'vant'
+import { showDialog } from 'vant'
 import { getDueReminders, markReminderTriggered } from '../api/reminder'
 import { ttsGenerate } from '../api/tts'
 import { useUserStore } from '../store/user'
-import { isAppActive, subscribeActivity } from '../utils/appActivity.mjs'
 import { mediaUrl } from '../utils/api-base'
 
 const store = useUserStore()
 
 let pollTimer = null
 let pollRunning = false
-let unsubscribe
 let reminderAudio = null
 
 /** localStorage key：已触发提醒集合，格式 reminderId_YYYY-MM-DD */
@@ -52,7 +50,7 @@ function saveDone(done) {
 
 /** 轮询到期提醒 */
 async function pollDue() {
-  if (!store.token || store.roleKey === 'admin' || !isAppActive()) return
+  if (!store.isLoggedIn) return
   if (pollRunning) return
   pollRunning = true
   try {
@@ -60,7 +58,6 @@ async function pollDue() {
     const dueList = res.data || []
     const done = loadDone()
     for (const r of dueList) {
-      if (!isAppActive()) break
       const key = `${r.id}_${todayStr()}`
       if (done.has(key)) continue
       await triggerReminder(r)
@@ -84,6 +81,8 @@ async function triggerReminder(r) {
         body: r.content || '您有一条定时提醒',
         icon: '/favicon.ico'
       })
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission()
     }
   } catch (e) { /* Notification API 可能不存在 */ }
 
@@ -99,11 +98,14 @@ async function triggerReminder(r) {
   try {
     const ttsRes = await ttsGenerate({
       text: r.content || '您有一条定时提醒',
-      voice: store.userInfo?.voiceKey || 'default'
+      voice: store.userInfo?.voice || 'default'
     })
-    const url = ttsRes.data?.url
-    if (url && isAppActive()) {
-      reminderAudio?.pause()
+    const url = ttsRes.data?.url || ttsRes.data?.audioUrl
+    if (url) {
+      if (reminderAudio) {
+        reminderAudio.pause()
+        reminderAudio.src = ''
+      }
       reminderAudio = new Audio(mediaUrl(url))
       reminderAudio.play().catch(() => { /* 浏览器可能拦截首次自动播放 */ })
     }
@@ -112,18 +114,26 @@ async function triggerReminder(r) {
   }
 }
 
+function onVisibilityChange() {
+  if (!document.hidden) pollDue()
+}
+
 onMounted(() => {
-  unsubscribe = subscribeActivity(active => {
-    clearInterval(pollTimer)
-    if (active) { pollDue(); pollTimer = setInterval(pollDue, 60000) }
-    else { reminderAudio?.pause(); reminderAudio = null }
-  })
+  // 登录后立刻 poll 一次
+  pollDue()
+  pollTimer = setInterval(pollDue, 60000) // 60 秒轮询一次
+  // 页面可见时再 poll（用户切出去很久回来可能漏提醒）
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
-  unsubscribe?.()
-  reminderAudio?.pause()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  if (reminderAudio) {
+    reminderAudio.pause()
+    reminderAudio.src = ''
+    reminderAudio = null
+  }
 })
 
 /** 解锁 AudioContext：浏览器要求用户先交互才能自动播放。
@@ -137,4 +147,6 @@ function unlockAudio() {
     }).catch(() => {})
   } catch (e) {}
 }
+
+defineExpose({ unlockAudio })
 </script>

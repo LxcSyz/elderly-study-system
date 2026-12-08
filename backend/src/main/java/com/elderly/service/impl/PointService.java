@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 积分服务：规则奖励（打卡/问答）、积分明细、连续打卡统计。
@@ -32,6 +33,16 @@ public class PointService {
     private final PointRuleMapper pointRuleMapper;
     private final SysUserMapper sysUserMapper;
 
+    /** 固定大小分段锁，避免无界 ConcurrentHashMap 内存增长。 */
+    private static final int LOCK_STRIPES = 64;
+    private final Object[] awardLocks = new Object[LOCK_STRIPES];
+
+    {
+        for (int i = 0; i < LOCK_STRIPES; i++) {
+            awardLocks[i] = new Object();
+        }
+    }
+
     /**
      * 按积分规则发奖（受启用状态与每日次数上限约束）
      *
@@ -40,7 +51,9 @@ public class PointService {
     @Transactional
     public int awardByRule(Long userId, String ruleCode, Long refId) {
         lockUser(userId);
-        return awardByRuleLocked(userId, ruleCode, refId);
+        synchronized (lockFor(userId, ruleCode)) {
+            return awardByRuleLocked(userId, ruleCode, refId);
+        }
     }
 
     private int awardByRuleLocked(Long userId, String ruleCode, Long refId) {
@@ -83,20 +96,22 @@ public class PointService {
     @Transactional
     public Map<String, Object> checkin(Long userId) {
         lockUser(userId);
-        // 数据库行锁持有至事务提交，跨进程串行化同一用户的检查和发奖。
-        Long todayCount = pointRecordMapper.selectCount(new QueryWrapper<PointRecord>()
-                .eq("user_id", userId)
-                .eq("change_type", "CHECKIN")
-                .ge("create_time", LocalDate.now().atStartOfDay()));
-        if (todayCount != null && todayCount > 0) {
-            throw new BizException("今天已经打过卡啦，明天再来吧");
+        synchronized (lockFor(userId, "CHECKIN")) {
+            // 检查和写入共用同一把锁，避免并发请求重复打卡。
+            Long todayCount = pointRecordMapper.selectCount(new QueryWrapper<PointRecord>()
+                    .eq("user_id", userId)
+                    .eq("change_type", "CHECKIN")
+                    .ge("create_time", LocalDate.now().atStartOfDay()));
+            if (todayCount != null && todayCount > 0) {
+                throw new BizException("今天已经打过卡啦，明天再来吧");
+            }
+            int earned = awardByRuleLocked(userId, "CHECKIN", null);
+            Map<String, Object> result = new HashMap<>();
+            result.put("earned", earned);
+            result.put("totalPoints", getUserPoints(userId));
+            result.put("continuousDays", continuousDays(userId));
+            return result;
         }
-        int earned = awardByRuleLocked(userId, "CHECKIN", null);
-        Map<String, Object> result = new HashMap<>();
-        result.put("earned", earned);
-        result.put("totalPoints", getUserPoints(userId));
-        result.put("continuousDays", continuousDays(userId));
-        return result;
     }
 
     /** 今日是否已打卡 */
@@ -190,6 +205,11 @@ public class PointService {
         record.setRefId(refId);
         record.setCreateTime(LocalDateTime.now());
         pointRecordMapper.insert(record);
+    }
+
+    private Object lockFor(Long userId, String ruleCode) {
+        int hash = (userId + ":" + ruleCode).hashCode() & 0x7fffffff;
+        return awardLocks[hash % LOCK_STRIPES];
     }
 
     private void lockUser(Long userId) {

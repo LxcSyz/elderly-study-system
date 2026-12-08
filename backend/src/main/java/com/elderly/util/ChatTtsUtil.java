@@ -79,6 +79,90 @@ public class ChatTtsUtil {
             Map.entry("edge:tw-male", "zh-TW-YunJheNeural"));
 
     /**
+     * 预检查：给定参数对应的缓存文件是否已存在且非空。
+     * 用于预热层快速跳过已生成条目，避免重复调用合成逻辑。
+     *
+     * @return 已缓存则返回 true
+     */
+    public boolean exists(String text, Double speed, String voice, String rate, String volume, String pitch) {
+        text = cleanTextForTts(text);
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        // 方言音色走 edge-tts
+        if (voice != null && voice.startsWith("edge:")) {
+            return existsEdge(text, voice, rate, volume, pitch);
+        }
+        if ("bridge".equalsIgnoreCase(chatTtsConfig.getMode())) {
+            return existsBridge(text);
+        }
+        if ("http".equalsIgnoreCase(chatTtsConfig.getMode())) {
+            return existsHttp(text, speed, voice, rate, volume, pitch);
+        }
+        return existsDirect(text, voice);
+    }
+
+    private boolean existsEdge(String text, String voice, String rate, String volume, String pitch) {
+        String cacheKey = text + "|" + voice + "|" + (rate == null ? "" : rate)
+                + "|" + (volume == null ? "" : volume) + "|" + (pitch == null ? "" : pitch);
+        Path out = Paths.get(uploadDir, "tts", md5(cacheKey) + ".mp3");
+        try {
+            return Files.exists(out) && Files.size(out) > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean existsBridge(String text) {
+        Path out = Paths.get(uploadDir, "tts", md5(text) + ".wav");
+        try {
+            return Files.exists(out) && Files.size(out) > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean existsDirect(String text, String voice) {
+        String voiceKey = (voice == null || voice.isBlank()) ? "default" : voice.trim();
+        Path out = Paths.get(uploadDir, "tts", md5(TTS_CACHE_VERSION + "|" + text + "|" + voiceKey) + ".wav");
+        try {
+            return Files.exists(out) && Files.size(out) > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean existsHttp(String text, Double speed, String voice, String rate, String volume, String pitch) {
+        String voiceKey = voice == null || voice.isBlank() ? "default" : voice;
+        Map<String, Object> body = new HashMap<>();
+        body.put("text", text);
+        body.put("voice", voiceKey);
+        if (speed != null) body.put("speed", speed);
+        if (rate != null && !rate.isBlank()) body.put("rate", rate);
+        if (volume != null && !volume.isBlank()) body.put("volume", volume);
+        if (pitch != null && !pitch.isBlank()) body.put("pitch", pitch);
+        String cacheKey;
+        try {
+            cacheKey = md5(new ObjectMapper().writeValueAsString(java.util.List.of(
+                    chatTtsConfig.getApiUrl(), chatTtsConfig.getCacheVersion(), new java.util.TreeMap<>(body))));
+        } catch (Exception e) {
+            return false;
+        }
+        Path dir = Paths.get(uploadDir, "tts");
+        try {
+            for (String ext : List.of("wav", "mp3", "ogg")) {
+                Path cached = dir.resolve("http-" + cacheKey + "." + ext);
+                if (Files.isRegularFile(cached) && Files.size(cached) > 0) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        return false;
+    }
+
+    /**
      * 生成语音
      *
      * @param text   文本
@@ -95,18 +179,6 @@ public class ChatTtsUtil {
         if (text == null || text.isBlank()) {
             throw new BizException("语音合成文本为空");
         }
-        // A shared recording represents the default voice, never a requested external voice.
-        boolean defaultVoice = voice == null || voice.isBlank() || "default".equals(voice);
-        if ("system".equalsIgnoreCase(chatTtsConfig.getMode()) && !defaultVoice) {
-            throw new BizException(systemModeReason(voice));
-        }
-        if (defaultVoice) {
-            String prepared = PreparedTtsAudio.find(uploadDir, text);
-            if (prepared != null) return prepared;
-        }
-        if ("system".equalsIgnoreCase(chatTtsConfig.getMode())) {
-            throw new BizException("当前服务器仅提供已有录音，未启用语音合成服务；这段文字没有对应录音，因此无法生成语音。可尝试设备系统朗读，或联系管理员配置合成服务。");
-        }
         // 方言音色走 edge-tts 在线合成（1~3 秒，需联网）
         if (voice != null && voice.startsWith("edge:")) {
             return generateViaEdge(text, voice, rate, volume, pitch);
@@ -119,12 +191,6 @@ public class ChatTtsUtil {
             return generateViaHttp(text, speed, voice, rate, volume, pitch);
         }
         return generateViaDirect(text, voice);
-    }
-
-    public static String systemModeReason(String voice) {
-        String engine = voice != null && voice.startsWith("edge:") ? "在线 TTS" : "ChatTTS";
-        return "当前服务器使用已有录音与设备朗读模式，未启用" + engine
-                + "合成服务，因此无法生成所选音色。可尝试设备默认朗读，或联系管理员配置语音合成服务。";
     }
 
     /**
@@ -506,7 +572,6 @@ public class ChatTtsUtil {
         }
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        if (!chatTtsConfig.getApiKey().isBlank()) headers.setBearerAuth(chatTtsConfig.getApiKey());
 
         try {
             // Python stdlib 服务只读取 Content-Length，不支持 chunked 请求。
@@ -560,7 +625,7 @@ public class ChatTtsUtil {
         }
     }
 
-    public static String audioExtension(byte[] data) {
+    private static String audioExtension(byte[] data) {
         if (data.length >= 12 && new String(data, 0, 4, StandardCharsets.US_ASCII).equals("RIFF")
                 && new String(data, 8, 4, StandardCharsets.US_ASCII).equals("WAVE")) return "wav";
         if (data.length >= 4 && new String(data, 0, 4, StandardCharsets.US_ASCII).equals("OggS")) return "ogg";

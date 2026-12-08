@@ -19,7 +19,6 @@
       <h3 class="section-title">🧡 我的服务</h3>
       <van-grid :column-num="4" :border="false">
         <van-grid-item icon="like-o" text="我的收藏" @click="router.push('/favorites')" />
-        <van-grid-item icon="cluster-o" text="政务服务" @click="router.push('/gov')" />
         <van-grid-item icon="gold-coin-o" text="积分中心" @click="router.push('/points')" />
         <van-grid-item icon="gift-o" text="福利兑换" @click="router.push('/prizes')" />
         <van-grid-item icon="newspaper-o" text="学习简报" @click="router.push('/brief')" />
@@ -51,7 +50,6 @@
     <div class="section">
       <h3 class="section-title">⚙️ 设置</h3>
       <van-cell title="🔠 显示设置" label="字体大小、高对比度、常住地区、修改密码" is-link to="/display" />
-      <van-cell title="下载 Android App" label="安装到手机，随时打开学堂" is-link url="/download.html" />
       <van-cell :title="`🔊 语音包（当前：${currentVoiceName}）`" is-link @click="openVoices" />
     </div>
 
@@ -61,10 +59,9 @@
     </div>
 
     <!-- 语音包选择弹窗 -->
-    <van-popup v-model:show="showVoices" position="bottom" round @closed="voicePreview.stop()">
+    <van-popup v-model:show="showVoices" position="bottom" round>
       <div class="popup-body voice-popup">
         <h3 class="page-title">选择朗读音色</h3>
-        <p v-if="previewMessage" role="status">{{ previewMessage }}</p>
         <div v-for="pack in voicePacks" :key="pack.name" class="voice-pack">
           <div class="voice-pack-title">{{ pack.name }}</div>
           <div
@@ -98,7 +95,11 @@
         <h3 class="page-title">编辑个人信息</h3>
         <van-field v-model="editForm.nickname" label="昵称" placeholder="请输入昵称" />
         <van-field v-model="editForm.phone" label="手机号" type="tel" placeholder="请输入手机号" />
-        <van-field v-model="editForm.avatar" label="头像地址" placeholder="请输入图片地址（可留空）" />
+        <van-field label="头像">
+          <template #input>
+            <van-uploader v-model="avatarFiles" :after-read="onAvatarUpload" :max-count="1" accept="image/*" />
+          </template>
+        </van-field>
         <van-field
           v-model="editRegionText"
           is-link
@@ -134,21 +135,20 @@
   </div>
 </template>
 
-<script setup>
-import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { areaList } from '@vant/area-data'
 import { logoutApi } from '../api/auth'
 import { updateProfile } from '../api/profile'
+import { uploadFile } from '../api/upload'
 import { getStudyRecords } from '../api/study'
-import { getTtsVoices, updateTtsVoice } from '../api/tts'
+import { getTtsVoices, ttsGenerate, updateTtsVoice } from '../api/tts'
 import { getPointSummary } from '../api/point'
 import { getMessageSummary } from '../api/message'
 import { useUserStore } from '../store/user'
 import { mediaUrl } from '../utils/api-base'
-import { nativeSpeech } from '../utils/nativeSpeech.mjs'
-import { createVoicePreview } from '../utils/voicePreview.mjs'
 
 const router = useRouter()
 const store = useUserStore()
@@ -161,6 +161,7 @@ const unread = ref(0)
 const showEdit = ref(false)
 const showArea = ref(false)
 const editForm = reactive({ nickname: '', phone: '', avatar: '' })
+const avatarFiles = ref<any[]>([])
 const editRegion = reactive({ province: '', city: '', district: '' })
 
 const regionText = computed(() =>
@@ -185,19 +186,6 @@ const voicePacks = ref([])
 const showVoices = ref(false)
 const previewing = ref('')
 const previewAudio = new Audio()
-const previewMessage = ref('')
-const voiceUnavailableReason = ref('')
-const voicePreview = createVoicePreview({
-  audio: previewAudio,
-  nativeSpeech,
-  synthesis: window.speechSynthesis,
-  Utterance: window.SpeechSynthesisUtterance,
-  toUrl: mediaUrl,
-  getUnavailableReason: () => voiceUnavailableReason.value,
-  onState: key => { previewing.value = key },
-  onMessage: message => { previewMessage.value = message }
-})
-onBeforeUnmount(() => voicePreview.stop())
 const currentVoice = computed(() => store.userInfo?.voice || 'default')
 const currentVoiceName = computed(() => {
   for (const pack of voicePacks.value) {
@@ -207,12 +195,32 @@ const currentVoiceName = computed(() => {
   return '默认音色'
 })
 
-const formatTime = (s) => {
-  const sec = Number(s || 0)
-  if (sec < 60) return `${sec} 秒`
-  const min = Math.floor(sec / 60)
-  const left = sec % 60
-  return left ? `${min} 分 ${left} 秒` : `${min} 分钟`
+// 后端 studyTime 单位为分钟，按分钟展示
+const formatTime = (m) => {
+  const min = Math.max(0, Number(m || 0))
+  if (min < 60) return `${min} 分钟`
+  const h = Math.floor(min / 60)
+  const left = min % 60
+  return left ? `${h} 小时 ${left} 分钟` : `${h} 小时`
+}
+
+const onAvatarUpload = async (file: any) => {
+  try {
+    const res = await uploadFile(file.file)
+    const url = res.data?.url || (typeof res.data === 'string' ? res.data : '')
+    if (url) {
+      editForm.avatar = url
+      file.status = 'done'
+      file.url = mediaUrl(url)
+      showToast('头像上传成功')
+    } else {
+      file.status = 'failed'
+      file.message = '上传失败'
+    }
+  } catch (e) {
+    file.status = 'failed'
+    file.message = '上传失败'
+  }
 }
 
 const openEdit = () => {
@@ -220,6 +228,7 @@ const openEdit = () => {
   editForm.nickname = info.nickname || ''
   editForm.phone = info.phone || ''
   editForm.avatar = info.avatar || ''
+  avatarFiles.value = editForm.avatar ? [{ url: mediaUrl(editForm.avatar), isImage: true }] : []
   editRegion.province = info.province || ''
   editRegion.city = info.city || ''
   editRegion.district = info.district || ''
@@ -245,7 +254,6 @@ const saveInfo = async () => {
 }
 
 const openVoices = () => {
-  previewMessage.value = voiceUnavailableReason.value
   showVoices.value = true
 }
 
@@ -260,9 +268,29 @@ const chooseVoice = async (v) => {
   }
 }
 
-const previewVoice = (v) => {
-  previewMessage.value = ''
-  return voicePreview.play(v)
+/** 试听音色：优先播放预存的静态音频（点击即播，无需等待生成）；没有预存时才在线生成 */
+const previewVoice = async (v) => {
+  try {
+    previewing.value = v.key
+    if (v.preview) {
+      previewAudio.src = mediaUrl(v.preview)
+      await previewAudio.play()
+      return
+    }
+    const res = await ttsGenerate({
+      text: '欢迎使用老年数字素养学习系统，祝您学习愉快！',
+      voice: v.key
+    })
+    const url = res.data && res.data.url ? res.data.url : res.data
+    if (typeof url === 'string' && url) {
+      previewAudio.src = mediaUrl(url)
+      await previewAudio.play()
+    }
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    previewing.value = ''
+  }
 }
 
 const onLogout = async () => {
@@ -281,31 +309,31 @@ const onLogout = async () => {
 }
 
 onMounted(async () => {
-  try {
-    const res = await getStudyRecords({ page: 1, pageSize: 50 })
-    const data = res.data || {}
+  const [recRes, pointRes, msgRes, voiceRes] = await Promise.allSettled([
+    getStudyRecords({ page: 1, pageSize: 50 }),
+    getPointSummary(),
+    getMessageSummary(),
+    getTtsVoices()
+  ])
+  if (recRes.status === 'fulfilled') {
+    const data = recRes.value.data || {}
     records.value = data.list || data.records || (Array.isArray(data) ? data : [])
-  } catch (e) {
-    // 拦截器已提示
   }
   loaded.value = true
-  // 积分与未读消息
-  try {
-    const pres = await getPointSummary()
-    points.value = pres.data?.totalPoints ?? 0
-  } catch (e) { /* 忽略 */ }
-  try {
-    const mres = await getMessageSummary()
-    unread.value = mres.data?.unread ?? 0
-  } catch (e) { /* 忽略 */ }
-  // 语音包列表
-  try {
-    const vres = await getTtsVoices()
-    voicePacks.value = (vres.data && vres.data.packs) || []
-    voiceUnavailableReason.value = vres.data?.unavailableReason || ''
-  } catch (e) {
-    // 拦截器已提示
+  if (pointRes.status === 'fulfilled') {
+    points.value = pointRes.value.data?.totalPoints ?? 0
   }
+  if (msgRes.status === 'fulfilled') {
+    unread.value = msgRes.value.data?.unread ?? 0
+  }
+  if (voiceRes.status === 'fulfilled') {
+    voicePacks.value = (voiceRes.value.data && voiceRes.value.data.packs) || []
+  }
+})
+
+onBeforeUnmount(() => {
+  previewAudio.pause()
+  previewAudio.src = ''
 })
 </script>
 

@@ -69,7 +69,7 @@ public class HybridRecommendationService {
                 double score = ((sameCategory ? 0.7 : sameRoot ? 0.35 : 0) + 0.3 * title) * history.get(seed.getId());
                 if (score > best) {
                     best = score;
-                    reason = "与你学过的《" + seed.getTitle() + "》" + (sameCategory ? "分类相同" : sameRoot ? "属于同一大类" : "标题相关");
+                    reason = "和您学过的《" + seed.getTitle() + "》" + (sameCategory ? "是同一类" : sameRoot ? "属于同一个大类" : "内容很接近");
                 }
             }
             if (best > 0) {
@@ -86,14 +86,14 @@ public class HybridRecommendationService {
         if (userId != null && seeds.size() >= Math.max(1, config.getMinUserCourses()) && enoughBehavior(from, today, mock)) {
             if (mock) {
                 snapshot.ifPresent(s -> {
-                    addRanked(s.als().getOrDefault(userId, List.of()), "als", "结合模拟学习偏好排序", 0.25, online, seen, candidates);
-                    addRanked(s.itemCf().getOrDefault(userId, List.of()), "item_cf", "模拟共学关联推荐", 0.15, online, seen, candidates);
+                    addRanked(s.als().getOrDefault(userId, List.of()), "als", "按您的学习喜好推荐", 0.25, online, seen, candidates);
+                    addRanked(s.itemCf().getOrDefault(userId, List.of()), "item_cf", "学友也在看", 0.15, online, seen, candidates);
                 });
             } else {
                 // 只读真实数据批次；过期、模拟和没有快照元数据的旧版结果不进入线上排序。
-                addCollaborative("als_recommend", "analysis_recommend_als", "als", "结合相似学习偏好排序", 0.25,
+                addCollaborative("als_recommend", "analysis_recommend_als", "als", "按您的学习喜好推荐", 0.25,
                         userId, online, seen, candidates);
-                addCollaborative("item_cf", "analysis_recommend", "item_cf", "学过相关课程的学员也在学习", 0.15,
+                addCollaborative("item_cf", "analysis_recommend", "item_cf", "学友也在看", 0.15,
                         userId, online, seen, candidates);
             }
         }
@@ -111,8 +111,8 @@ public class HybridRecommendationService {
                         if (result.size() < limit && online.containsKey(id) && !seen.contains(id) && selected.add(id)) {
                             CourseInfo c = online.get(id);
                             c.setRecommendationSources(List.of("popular"));
-                            c.setRecommendationReason("热门补充：最近" + Math.max(1, config.getLookbackDays()) + "天有"
-                                    + rs.getLong("learners") + "位学员学习");
+                            c.setRecommendationReason("最近" + Math.max(1, config.getLookbackDays()) + "天有"
+                                    + rs.getLong("learners") + "位学友在学");
                             result.add(c);
                         }
                     }, mock ? 1 : 0, from, today);
@@ -122,7 +122,7 @@ public class HybridRecommendationService {
                 .sorted(Comparator.comparing(CourseInfo::getCreateTime, Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(CourseInfo::getId, Comparator.reverseOrder()))
                 .limit(Math.max(0, limit - result.size())).forEach(c -> {
-                    c.setRecommendationSources(List.of("latest")); c.setRecommendationReason("最新课程补充，供你探索新内容"); result.add(c);
+                    c.setRecommendationSources(List.of("latest")); c.setRecommendationReason("新上线的课程，来看看吧"); result.add(c);
                 });
         result.forEach(c -> c.setRecommendationDataScope(mock ? "mock" : "real"));
         return result;

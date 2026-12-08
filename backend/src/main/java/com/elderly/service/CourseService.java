@@ -15,6 +15,9 @@ public interface CourseService {
     /** 分类树 */
     List<CourseCategory> listCategoryTree();
 
+    /** 全部分类（含子类，按 sort 排序） */
+    List<CourseCategory> listAllCategories();
+
     /** 新增分类 */
     void addCategory(CourseCategory category);
 

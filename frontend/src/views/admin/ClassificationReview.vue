@@ -45,11 +45,11 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { showToast } from 'vant'
 import { getClassificationReviews, saveClassificationLabel, deleteClassificationLabel } from '../../api/analysis'
-import { ClassificationReviewDrafts } from '../../utils/classificationReviewDrafts.mjs'
+import { ClassificationReviewDrafts } from '../../utils/classificationReviewDrafts.ts'
 
 const records = ref([]), categories = ref([]), selections = ref({})
 const page = ref(1), total = ref(0), scope = ref(''), lookbackDays = ref(90)

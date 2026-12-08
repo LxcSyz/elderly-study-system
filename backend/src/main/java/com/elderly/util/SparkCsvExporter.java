@@ -88,25 +88,33 @@ public class SparkCsvExporter {
     }
 
     private void exportStudyLog(Path file, LocalDate snapshotDate) throws IOException {
-        List<StudyLog> logs = studyLogMapper.selectList(new QueryWrapper<StudyLog>()
-                .inSql("user_id", populationSql()).inSql("course_id", "SELECT id FROM course_info WHERE status = 1")
-                .between("study_date", snapshotDate.minusDays(sparkConfig.getLookbackDays() - 1), snapshotDate)
-                .orderByAsc("id"));
+        String sql = "SELECT user_id,course_id,COALESCE(study_time,0),COALESCE(progress,0),"
+                + "COALESCE(is_finish,0),study_date FROM study_log WHERE user_id IN (" + populationSql()
+                + ") AND course_id IN (SELECT id FROM course_info WHERE status=1) "
+                + "AND study_date BETWEEN ? AND ? ORDER BY id";
+        final long[] count = {0};
         try (BufferedWriter w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             w.write("user_id,course_id,study_time,progress,is_finish,study_date\n");
-            for (StudyLog l : logs) {
-                StringBuilder sb = new StringBuilder();
-                sb.append(l.getUserId()).append(',')
-                  .append(l.getCourseId()).append(',')
-                  .append(l.getStudyTime() == null ? 0 : l.getStudyTime()).append(',')
-                  .append(l.getProgress() == null ? 0 : l.getProgress()).append(',')
-                  .append(l.getIsFinish() == null ? 0 : l.getIsFinish()).append(',')
-                  .append(l.getStudyDate() == null ? "" : l.getStudyDate().format(DateTimeFormatter.ISO_LOCAL_DATE));
-                w.write(sb.toString());
-                w.write('\n');
-            }
+            // MySQL 的正数 fetchSize 默认仍会缓存全量结果；MIN_VALUE 显式启用逐行流式读取。
+            jdbc.query(connection -> {
+                java.sql.PreparedStatement statement = connection.prepareStatement(sql,
+                        java.sql.ResultSet.TYPE_FORWARD_ONLY, java.sql.ResultSet.CONCUR_READ_ONLY);
+                statement.setFetchSize("MySQL".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())
+                        ? Integer.MIN_VALUE : 256);
+                statement.setDate(1, java.sql.Date.valueOf(snapshotDate.minusDays(sparkConfig.getLookbackDays() - 1)));
+                statement.setDate(2, java.sql.Date.valueOf(snapshotDate));
+                return statement;
+            }, (org.springframework.jdbc.core.RowCallbackHandler) row -> {
+                try {
+                    w.write(row.getLong(1) + "," + row.getLong(2) + "," + row.getInt(3) + ","
+                            + row.getInt(4) + "," + row.getInt(5) + "," + row.getDate(6).toLocalDate() + "\n");
+                    count[0]++;
+                } catch (IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
         }
-        log.info("导出 study_log {} 条", logs.size());
+        log.info("流式导出 study_log {} 条", count[0]);
     }
 
     /** 标签与提问同一快照、同一来源；原文本改变后不再沿用历史标签。 */

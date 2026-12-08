@@ -69,9 +69,9 @@ class HybridRecommendationServiceTest {
         study(1, 1, 80, LocalDate.now());
         List<CourseInfo> result = service.recommend(1L);
         assertEquals(List.of("content"), find(result, 2).getRecommendationSources());
-        assertTrue(find(result, 2).getRecommendationReason().contains("标题相关"));
+        assertTrue(find(result, 2).getRecommendationReason().contains("内容很接近"));
         assertEquals(List.of("content"), find(result, 3).getRecommendationSources());
-        assertTrue(find(result, 3).getRecommendationReason().contains("同一大类"));
+        assertTrue(find(result, 3).getRecommendationReason().contains("属于同一个大类"));
         assertEquals(List.of("latest"), find(result, 4).getRecommendationSources());
     }
 
@@ -153,8 +153,8 @@ class HybridRecommendationServiceTest {
         config.setLimit(3);
         List<CourseInfo> result = service.recommend(null);
         assertEquals(List.of(2L, 1L, 4L), ids(result));
-        assertTrue(result.get(0).getRecommendationReason().contains("2位学员"));
-        assertTrue(result.get(1).getRecommendationReason().contains("1位学员"));
+        assertTrue(result.get(0).getRecommendationReason().contains("2位学友"));
+        assertTrue(result.get(1).getRecommendationReason().contains("1位学友"));
         assertEquals(List.of("latest"), result.get(2).getRecommendationSources());
     }
 

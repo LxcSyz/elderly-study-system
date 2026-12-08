@@ -54,10 +54,10 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Result.error(403, "无权限访问"));
     }
 
-    /** 缺失静态资源返回404，不能伪装成HTTP200的系统故障。 */
+    /** 接口不存在（静态资源/路径未匹配）→ 404，避免被兜底成 500 */
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<Result<Void>> handleMissingResource(NoResourceFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Result.error(404, "资源不存在"));
+    public ResponseEntity<Result<Void>> handleNoResourceFound(NoResourceFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Result.error(404, "接口不存在"));
     }
 
     /** 其他未知异常 */

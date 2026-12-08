@@ -21,9 +21,6 @@ public class ChatTtsConfig {
 
     /** ChatTTS HTTP 服务地址（REST API 直连模式） */
     private String apiUrl;
-    /** 可选远程服务Bearer密钥，只保留在服务器环境配置中。 */
-    @lombok.ToString.Exclude
-    private String apiKey = "";
 
     /** 修改远程模型或推理参数后递增，隔离旧缓存。 */
     private String cacheVersion = "v1";

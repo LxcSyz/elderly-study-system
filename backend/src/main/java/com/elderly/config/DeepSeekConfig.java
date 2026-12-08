@@ -16,7 +16,6 @@ import org.springframework.web.client.RestTemplate;
 public class DeepSeekConfig {
 
     /** API Key（可通过环境变量 DEEPSEEK_API_KEY 覆盖，避免泄露到代码仓库） */
-    @lombok.ToString.Exclude
     private String apiKey;
 
     /** 对话接口地址 */

@@ -18,8 +18,7 @@ class TaskRunnerSnapshotTest {
         Path tsv = dir.resolve("empty.tsv"); Files.writeString(tsv, "study_date\tstudy_count\tstudy_duration_min\n");
         when(exporter.export()).thenReturn(input);
         when(yarn.submitSnapshot(eq("study_trend"), anyList(), eq(input))).thenReturn(Map.of("study_trend", tsv));
-        SparkConfig config = new SparkConfig(); config.setMode("yarn");
-        TaskRunner runner = new TaskRunner(config, exporter, yarn);
+        TaskRunner runner = new TaskRunner(new SparkConfig(), exporter, yarn);
         runner.withSnapshot(() -> {
             runner.runTask("study_trend"); runner.runTask("study_trend");
             assertEquals(input.getParent().getFileName().toString(), runner.snapshotId());
@@ -42,44 +41,5 @@ class TaskRunnerSnapshotTest {
         assertTrue(script.contains("text_classify_metrics/part-*"));
         assertTrue(script.contains("--conf spark.eventLog.enabled=true"));
         assertFalse(script.contains("spark.eventLog.dir=")); // 使用集群与History Server约定的目录
-    }
-
-    @Test void localModeRunsRealSparkAndParsesResultsWithoutYarn() throws Exception {
-        Path input = Files.createDirectories(dir.resolve("local-run/in"));
-        Files.writeString(input.resolve("study_log.csv"),
-                "user_id,course_id,study_time,progress,is_finish,study_date\n"
-                + "1,10,120,50,0,2026-11-03\n1,10,60,80,0,2026-11-03\n"
-                + "2,10,180,100,1,2026-11-03\n2,20,120,50,0,2026-11-03\n");
-        Files.writeString(input.resolve("course_info.csv"),
-                "id,title,category_name\n10,手机支付,手机\n20,视频通话,手机\n");
-        SparkCsvExporter exporter = mock(SparkCsvExporter.class);
-        YarnSubmitUtil yarn = mock(YarnSubmitUtil.class);
-        when(exporter.export()).thenReturn(input);
-        SparkConfig config = new SparkConfig(); config.setMasterUrl("local[1]");
-        TaskRunner runner = new TaskRunner(config, exporter, yarn);
-        runner.withSnapshot(() -> {
-            var result = runner.runTask("course_hot");
-            assertEquals(2, result.get("course_hot").size());
-            assertEquals("10", result.get("course_hot").get(0).get("course_id"));
-            assertEquals("2", result.get("course_hot").get(0).get("study_count"));
-            assertEquals("2", result.get("course_category").get(0).get("study_count"));
-            // A second task must create a fresh Spark context after the first has stopped.
-            assertFalse(runner.runTask("study_trend").get("study_trend").isEmpty());
-            return null;
-        });
-        verifyNoInteractions(yarn);
-        verify(exporter, times(1)).export();
-    }
-
-    @Test void rejectsUnsupportedModeAndRemoteMaster() {
-        SparkCsvExporter exporter = mock(SparkCsvExporter.class);
-        YarnSubmitUtil yarn = mock(YarnSubmitUtil.class);
-        when(exporter.export()).thenReturn(dir.resolve("run/in"));
-        SparkConfig config = new SparkConfig(); config.setMode("invalid");
-        TaskRunner runner = new TaskRunner(config, exporter, yarn);
-        assertThrows(com.elderly.common.BizException.class, () -> runner.runTask("course_hot"));
-        config.setMode("local"); config.setMasterUrl("spark://remote:7077");
-        assertThrows(com.elderly.common.BizException.class, () -> runner.runTask("course_hot"));
-        verifyNoInteractions(yarn);
     }
 }

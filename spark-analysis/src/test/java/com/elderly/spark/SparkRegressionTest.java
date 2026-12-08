@@ -87,19 +87,19 @@ public class SparkRegressionTest {
         Path output = root.resolve("batch-out");
         List<String> logs = new ArrayList<>();
         logs.add("user_id,course_id,study_time,progress,is_finish,study_date");
-        for (int user = 1; user <= 12; user++) for (int day = 1; day <= 10; day++) {
+        for (int user = 1; user <= 24; user++) for (int day = 1; day <= 10; day++) {
             if (day <= 8) for (int c = 0; c < 3; c++) {
-                int course = (user + c) % 8 + 1;
+                int course = (user + c) % 32 + 1;
                 logs.add(user + "," + course + "," + (user % 3 + 1) + ",40,0,2026-10-" + String.format("%02d", day));
                 logs.add(user + "," + course + ",1," + (c == 0 ? "100,1" : "80,0") + ",2026-10-" + String.format("%02d", day));
             } else {
-                logs.add(user + "," + ((user + 3) % 8 + 1) + ",1,100,1,2026-10-" + String.format("%02d", day));
+                logs.add(user + "," + ((user + 3) % 32 + 1) + ",1,100,1,2026-10-" + String.format("%02d", day));
             }
         }
         Files.write(input.resolve("study_log.csv"), logs, StandardCharsets.UTF_8);
         List<String> courses = new ArrayList<>(), train = new ArrayList<>();
         courses.add("id,title,category_name"); train.add("title,category");
-        for (int c = 1; c <= 8; c++) {
+        for (int c = 1; c <= 32; c++) {
             String title = c <= 4 ? "微信支付操作" + c : "手机字体设置" + c;
             String category = c <= 4 ? "支付" : "设置";
             courses.add(c + "," + title + "," + category); train.add(title + "," + category);
@@ -114,15 +114,22 @@ public class SparkRegressionTest {
             for (String subdir : job.outputs()) assertTrue(subdir, Files.exists(output.resolve(subdir + "/part-00000")));
         }
         List<String> hot = Files.readAllLines(output.resolve("course_hot/part-00000"));
-        for (String row : hot.subList(1, hot.size())) assertTrue(Long.parseLong(row.split("\t")[3]) <= 12);
+        for (String row : hot.subList(1, hot.size())) assertTrue(Long.parseLong(row.split("\t")[3]) <= 24);
         for (String task : Arrays.asList("item_cf", "als_recommend")) {
             String metrics = new String(Files.readAllBytes(output.resolve(task + "_metrics/part-00000")), StandardCharsets.UTF_8);
             assertTrue(metrics, metrics.contains("popular_baseline_recall_at_5"));
             assertTrue(metrics, metrics.contains("evaluated"));
             List<String> recs = Files.readAllLines(output.resolve(task + "/part-00000"));
+            if ("als_recommend".equals(task)) {
+                // Sparse histories request 16 candidates from a larger trained catalogue.
+                // Filtering must still leave five distinct recommendations per user.
+                assertEquals(24 * 5, recs.size() - 1);
+                assertEquals(recs.size() - 1, recs.subList(1, recs.size()).stream()
+                        .map(row -> row.split("\t")[0] + ":" + row.split("\t")[1]).distinct().count());
+            }
             for (String row : recs.subList(1, recs.size())) {
                 String[] fields = row.split("\t"); int user = Integer.parseInt(fields[0]), course = Integer.parseInt(fields[1]);
-                for (int c = 0; c <= 3; c++) assertNotEquals((user + c) % 8 + 1, course);
+                for (int c = 0; c <= 3; c++) assertNotEquals((user + c) % 32 + 1, course);
             }
         }
         String textMetrics = new String(Files.readAllBytes(output.resolve("text_classify_metrics/part-00000")), StandardCharsets.UTF_8);

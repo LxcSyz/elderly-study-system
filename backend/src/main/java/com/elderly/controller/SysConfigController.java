@@ -19,11 +19,11 @@ public class SysConfigController {
 
     private final SysConfigService configService;
 
-    /** 全部参数（仅管理员；密钥在前端以密码框展示） */
+    /** 全部参数（仅管理员；敏感密钥脱敏返回） */
     @GetMapping("/list")
     @PreAuthorize("hasRole('ADMIN')")
     public Result<List<SysConfig>> list() {
-        return Result.success(configService.list());
+        return Result.success(configService.listMasked());
     }
 
     /** 批量保存 */

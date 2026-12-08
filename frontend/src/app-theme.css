@@ -2,6 +2,8 @@
 :root {
   --app-bg: #f4f8f5;
   --app-surface: #fff;
+  /* 顶部安全区高度：适配手机刘海/挖孔前置相机，取系统安全区与最小留白的较大值 */
+  --app-safe-top: max(env(safe-area-inset-top, 0px), 24px);
   --app-ink: #203c2c;
   --app-muted: #5d7063;
   --app-border: #e3ece6;
@@ -33,6 +35,11 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 #app :is(.home-page, .course-list-page, .course-detail-page, .study-page, .mine-page, .points-page, .prizes-page, .fav-page, .gov-page, .msg-page, .display-page, .companion-page, .brief-page, .reminder-page) {
   min-height: 100dvh;
   background: var(--app-bg);
+}
+/* 用户端所有页面顶部预留安全区空白，避免顶栏被刘海/挖孔屏前置相机遮挡 */
+#app :is(.home-page, .course-list-page, .course-detail-page, .study-page, .mine-page, .points-page, .prizes-page, .fav-page, .gov-page, .msg-page, .display-page, .companion-page, .brief-page, .reminder-page, .warm-chat-page) {
+  box-sizing: border-box;
+  padding-top: var(--app-safe-top);
 }
 #app .van-nav-bar { background: var(--app-surface); }
 #app .van-nav-bar__title { font-weight: 700; color: var(--app-ink); max-width: 62%; }
@@ -72,7 +79,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 #app .page-bottom-space { height: calc(100px + env(safe-area-inset-bottom, 0px)); }
 
 /* Home and course discovery */
-#app .home-header { padding: max(26px, env(safe-area-inset-top, 0px)) 22px 20px; }
+#app .home-header { padding: 8px 22px 20px; }
 #app .home-header .page-title { font-size: 23px; line-height: 1.5; color: var(--app-ink); }
 #app .home-header .welcome { font-size: 16px; color: var(--app-muted); line-height: 1.7; }
 #app .banner-swipe { margin: 0 16px 16px; border-radius: 22px; box-shadow: var(--app-shadow); }
@@ -85,7 +92,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 #app .tile { min-width: 0; min-height: 100px; padding: 12px 4px; border-radius: 18px; background: var(--app-surface); color: var(--app-ink); font: inherit; cursor: pointer; border: 1px solid var(--app-border); box-sizing: border-box; }
 #app .tile-icon { width: 50px; height: 50px; border-radius: 16px; font-size: 27px; }
 #app .tile-text { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
-
+#app .course-card { padding: 16px; margin: 12px 16px; border: 1px solid var(--app-border); border-radius: 20px; box-shadow: var(--app-shadow); align-items: center; gap: 14px; background: var(--app-surface); }
 #app .section .course-card { margin-left: 0; margin-right: 0; }
 #app .course-cover { width: 104px; height: 78px; border-radius: 15px; flex-shrink: 0; overflow: hidden; }
 #app .course-title { color: var(--app-ink); line-height: 1.5; overflow-wrap: anywhere; }
@@ -96,7 +103,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 #app .course-video { height: auto; aspect-ratio: 16 / 9; }
 #app .study-header { padding: 20px 16px 16px; }
 #app .video-wrap, #app .content-wrap { border-radius: 18px; }
-#app .content-wrap { box-sizing: border-box; height: auto; max-height: none; overflow: visible; padding: 20px; }
+#app .content-wrap { box-sizing: border-box; height: auto; max-height: 65dvh; padding: 20px; }
 #app .reader-tools, #app .tts-row { flex-wrap: wrap; }
 
 /* Personal services, messages, rewards and weekly report */
@@ -149,7 +156,22 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 #app .row-actions .action-icon { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
 
 /* Chat keeps its composer above the navigation and system gesture area. */
-
+#app .chat-page {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* 固定定位铺满视口，需自行预留顶部安全区 */
+  padding-top: var(--app-safe-top);
+  overflow: hidden;
+  background: var(--app-bg);
+}
 #app .chat-page .van-tabbar {
   position: relative;
   left: auto;

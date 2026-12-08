@@ -29,8 +29,8 @@ public interface SysUserService {
     /** 删除用户(admin) */
     void deleteUser(Long id);
 
-    /** 管理员明确设置新密码，不提供固定默认口令。 */
-    void resetPwd(Long id, String newPassword);
+    /** 重置密码为 123456(admin) */
+    void resetPwd(Long id);
 
     /** 修改自己的密码（校验旧密码） */
     void changePassword(Long userId, String oldPassword, String newPassword);

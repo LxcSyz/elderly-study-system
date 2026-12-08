@@ -6,9 +6,6 @@ import com.elderly.common.Result;
 import com.elderly.common.SecurityUtil;
 import com.elderly.entity.Prize;
 import com.elderly.entity.PrizeExchange;
-import com.elderly.dto.SavePrizeDTO;
-import com.elderly.dto.HandleExchangeDTO;
-import jakarta.validation.Valid;
 import com.elderly.mapper.PrizeMapper;
 import com.elderly.service.impl.PrizeService;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 福利奖品与兑换（老人端兑换 + 管理端维护/发放）
@@ -66,8 +64,16 @@ public class PrizeController {
 
     @PostMapping("/prize/admin/save")
     @PreAuthorize("hasRole('ADMIN')")
-    public Result<Void> save(@Valid @RequestBody SavePrizeDTO dto) {
-        Prize prize = dto.toEntity();
+    public Result<Void> save(@jakarta.validation.Valid @RequestBody Prize prize) {
+        if (prize.getStatus() == null) {
+            prize.setStatus(1);
+        }
+        if (prize.getStock() == null) {
+            prize.setStock(0);
+        }
+        if (prize.getPointsCost() == null) {
+            prize.setPointsCost(0);
+        }
         if (prize.getId() == null) {
             prizeMapper.insert(prize);
         } else {
@@ -95,8 +101,10 @@ public class PrizeController {
     /** 发放 / 取消兑换 */
     @PostMapping("/exchange/handle")
     @PreAuthorize("hasRole('ADMIN')")
-    public Result<Void> handle(@Valid @RequestBody HandleExchangeDTO body) {
-        prizeService.handle(body.id(), body.action(), SecurityUtil.getCurrentUserId());
+    public Result<Void> handle(@RequestBody Map<String, Object> body) {
+        Long id = Long.valueOf(String.valueOf(body.get("id")));
+        String action = String.valueOf(body.get("action"));
+        prizeService.handle(id, action, SecurityUtil.getCurrentUserId());
         return Result.success();
     }
 }

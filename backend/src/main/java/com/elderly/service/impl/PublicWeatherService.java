@@ -34,9 +34,9 @@ public class PublicWeatherService {
         String location = "open-meteo:" + place.path("id").asText();
         List<Map<String, String>> tips = advisories(now, location, modelTime.toLocalDate().toString());
         Map<String, Object> result = new HashMap<>();
-        result.put("status", "READY"); result.put("region", user.getProvince()+" "+user.getCity()+"（市级天气）");
+        result.put("status", "READY"); result.put("region", user.getProvince()+" "+user.getCity());
         result.put("locationId", location); result.put("weatherAvailable", true); result.put("warningsAvailable", false);
-        result.put("warningsMessage", "当前使用免密钥天气源，未接入官方气象预警；下方为生活提醒。");
+        result.put("warningsMessage", "暂时没有获取到官方天气预警，出门前留意天气变化就好。");
         result.put("source", "Open-Meteo（模式估算）"); result.put("temperature", temp);
         result.put("condition", condition(now.path("weather_code").asInt()));
         result.put("weatherTime", modelTime.toString()); result.put("fetchedAt", OffsetDateTime.now(ZoneOffset.ofHours(8)).toString());

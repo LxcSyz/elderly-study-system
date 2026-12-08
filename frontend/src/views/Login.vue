@@ -36,7 +36,6 @@
           </template>
         </van-field>
       </van-cell-group>
-      <div class="remember-login"><van-checkbox v-model="form.rememberMe">这是我的手机，保持登录30天</van-checkbox><p>公用手机请取消勾选；不保存您的密码。</p></div>
 
       <div class="login-actions">
         <van-button round block type="primary" size="large" native-type="submit" :loading="submitting">
@@ -48,20 +47,20 @@
       </div>
 
       <div class="login-help">首次使用？注册账号后即可开始学习。</div>
-      <div class="login-help"><a href="/download.html">下载 Android App</a></div>
     </van-form>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { loginApi } from '../api/auth'
 import { useUserStore } from '../store/user'
+import { isManagementRole, managementHome } from '../utils/adminAccess'
 
 const router = useRouter()
-const form = reactive({ username: '', password: '', rememberMe: true })
+const form = reactive({ username: '', password: '' })
 const showPassword = ref(false)
 const submitting = ref(false)
 
@@ -70,15 +69,13 @@ const onSubmit = async () => {
   if (submitting.value) return
   submitting.value = true
   try {
-    const res = await loginApi({ ...form, username: form.username.trim() })
+    const res = await loginApi({ ...form })
     const store = useUserStore()
     store.setToken(res.data.token)
     store.setUserInfo(res.data.userInfo)
     store.setRoleKey(res.data.roleKey)
-    store.setRemembered(form.rememberMe && res.data.roleKey === 'user')
-    form.password = ''
     showToast('登录成功')
-    router.push(['admin', 'course_manager'].includes(store.roleKey) ? '/admin' : '/home')
+    router.push(isManagementRole(store.roleKey) ? managementHome(store.roleKey) : '/home')
   } catch (err) {
     showToast(err.msg || '登录失败')
   } finally {
@@ -86,8 +83,3 @@ const onSubmit = async () => {
   }
 }
 </script>
-
-<style scoped>
-.remember-login { padding:16px 20px 0; }
-.remember-login p { font-size:14px; color:#607266; margin:10px 0 0; }
-</style>
