@@ -1,3 +1,5 @@
+import { mediaUrl } from './api-base'
+
 const ALLOWED_TAGS = new Set([
   'p', 'br', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'strong', 'b', 'em', 'i', 'u', 's', 'del', 'blockquote',
@@ -98,8 +100,12 @@ function walkAndClean(node: Node) {
       }
       if (name === 'href' && !isSafeUrl(attr.value, false)) {
         el.removeAttribute(attr.name)
-      } else if (name === 'src' && !isSafeUrl(attr.value, true)) {
-        el.removeAttribute(attr.name)
+      } else if (name === 'src') {
+        if (!isSafeUrl(attr.value, true)) {
+          el.removeAttribute(attr.name)
+        } else if (attr.value.trim().startsWith('/uploads/')) {
+          el.setAttribute('src', mediaUrl(attr.value.trim()))
+        }
       }
     }
 

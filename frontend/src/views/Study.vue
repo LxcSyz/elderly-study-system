@@ -52,6 +52,7 @@
       </div>
       <CourseStepGuide v-if="tutorial" :tutorial="tutorial" :style="{ fontSize: readingSize + 'px' }" />
       <div v-else class="article" :style="{ fontSize: readingSize + 'px' }" v-html="safeContent"></div>
+      <CourseQuiz v-if="course.id" :course-id="Number(course.id)" />
       <div class="content-end">— 已到底部，点击下方按钮标记完成 —</div>
     </div>
 
@@ -74,6 +75,7 @@ import { createStudyClock } from '../utils/studyClock'
 import { mediaUrl } from '../utils/api-base'
 import TtsPlayer from '../components/TtsPlayer.vue'
 import CourseStepGuide from '../components/CourseStepGuide.vue'
+import CourseQuiz from '../components/CourseQuiz.vue'
 import { courseTutorials } from '../utils/course-tutorials'
 import { sanitizeHtml } from '../utils/sanitizeHtml'
 

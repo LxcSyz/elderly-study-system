@@ -143,6 +143,8 @@
           </div>
           <div class="editor-hint">支持直接粘贴图片、拖拽上传，像写博客一样编辑课程内容</div>
         </div>
+
+        <CourseQuizEditor :course-id="courseId" />
       </div>
     </van-form>
 
@@ -185,6 +187,7 @@ import { addCourse, getCourseDetail, updateCourse } from '../../api/course'
 import { getCategoryList } from '../../api/category'
 import { uploadFile } from '../../api/upload'
 import { mediaUrl } from '../../utils/api-base'
+import CourseQuizEditor from '../../components/admin/CourseQuizEditor.vue'
 
 const route = useRoute()
 const router = useRouter()

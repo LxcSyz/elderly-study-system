@@ -50,6 +50,7 @@ public class CourseServiceImpl implements CourseService {
     private final StudyLogMapper studyLogMapper;
     private final ChatTtsUtil chatTtsUtil;
     private final FavoriteService favoriteService;
+    private final CourseQuizService courseQuizService;
 
     /** 课程语音预生成队列：课程保存后后台生成音频（不阻塞保存请求） */
     private final ExecutorService ttsPregenExecutor =
@@ -423,10 +424,11 @@ public class CourseServiceImpl implements CourseService {
         if (courseInfoMapper.selectById(id) == null) {
             throw new BizException("课程不存在");
         }
-        // 删除课程时一并清除该课程的学习记录、行为日志与收藏记录
+        // 删除课程时一并清除该课程的学习记录、行为日志、收藏记录与互动选择题
         studyLogMapper.delete(new QueryWrapper<StudyLog>().eq("course_id", id));
         studyRecordMapper.delete(new QueryWrapper<StudyRecord>().eq("course_id", id));
         favoriteService.removeByCourseId(id);
+        courseQuizService.deleteByCourseId(id);
         courseInfoMapper.deleteById(id);
     }
 

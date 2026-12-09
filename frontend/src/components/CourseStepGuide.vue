@@ -22,8 +22,6 @@
       </button>
       <p class="step-check"><strong>做到这一步：</strong>{{ step.check }}</p>
     </article>
-    <div class="guide-warning"><strong>请记住</strong><p>{{ tutorial.warning }}</p></div>
-    <div class="guide-practice"><strong>自己试一试</strong><p>{{ tutorial.practice }}</p></div>
     <van-popup :show="!!selected" round closeable teleport="body" :style="{ width: '92%', maxWidth: '640px', maxHeight: '85vh', overflowY: 'auto' }" @update:show="selected = null">
       <div v-if="selected" class="diagram-detail">
         <h3>{{ selected.title }}</h3>
@@ -56,8 +54,6 @@ const selected = ref(null)
 .diagram-button svg { display: block; width: 100%; max-width: 420px; margin: auto; }
 .diagram-button span { font-size: 15px; }
 .step-check { background: #f0fdf4; padding: 12px; border-left: 4px solid #15803d; }
-.guide-warning, .guide-practice { padding: 16px; border-radius: 12px; background: #fff7ed; margin: 16px 0; }
-.guide-practice { background: #f0fdf4; }
 .diagram-detail { padding: 28px 18px 18px; line-height: 1.7; }
 .large-screen { border: 3px solid #334155; border-radius: 18px; padding: 16px; background: #f8fafc; }
 .large-screen h4 { margin: 0 0 14px; text-align: center; }

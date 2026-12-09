@@ -18,7 +18,7 @@
           <div class="course-intro">{{ item.intro }}</div>
           <div class="course-meta">
             <van-tag plain type="primary">⏱ {{ item.duration || 0 }} 分钟</van-tag>
-            <van-tag plain type="success">+{{ item.points || 0 }} 积分</van-tag>
+            <van-tag plain type="success">+{{ item.pointsReward ?? item.points ?? 0 }} 积分</van-tag>
           </div>
         </div>
       </div>
@@ -41,6 +41,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getCourseList } from '../api/course'
 import { getCategoryList } from '../api/category'
 import { useUserStore } from '../store/user'
+import { mediaUrl } from '../utils/api-base'
 
 const route = useRoute()
 const router = useRouter()
@@ -58,7 +59,7 @@ const categoryOptions = ref([{ text: '全部分类', value: 0 }])
 
 const coverStyle = (item) =>
   item.cover
-    ? { backgroundImage: `url(${item.cover})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    ? { backgroundImage: `url(${mediaUrl(item.cover)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : {}
 
 const onLoad = async () => {
