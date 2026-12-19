@@ -1,0 +1,27 @@
+# Appium 自动化测试配置文件
+# 支持通过环境变量覆盖：APPIUM_SERVER、DEVICE_NAME、APP_PATH、TEST_USERNAME、TEST_PASSWORD
+
+appium_server: "http://127.0.0.1:4723"
+
+capabilities:
+  platformName: "Android"
+  automationName: "UiAutomator2"
+  deviceName: "emulator-5554"
+  # 相对于 appium-tests 目录的路径，加载时会自动解析为绝对路径
+  app: "../elderly-study-app-debug.apk"
+  appPackage: "com.elderly.study"
+  appActivity: "com.elderly.app.MainActivity"
+  noReset: false
+  newCommandTimeout: 300
+  autoGrantPermissions: true
+
+timeouts:
+  implicit: 0
+  explicit: 15
+  page_load: 30
+
+accounts:
+  normal_user:
+    # 请改成真实测试账号（或通过环境变量 TEST_USERNAME / TEST_PASSWORD 传入）
+    username: "testuser"
+    password: "123456"
