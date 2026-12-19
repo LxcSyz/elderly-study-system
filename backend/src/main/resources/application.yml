@@ -45,6 +45,11 @@ weather:
 asr:
   enabled: ${ASR_ENABLED:true}
   url: ${ASR_URL:http://127.0.0.1:10096/transcribe}
+  auto-start: ${ASR_AUTO_START:true}
+  python: ${ASR_PYTHON:}
+  script: ${ASR_SCRIPT:tools/asr_server.py}
+  port: ${ASR_PORT:10096}
+  startup-timeout: 120000
   connect-timeout: 3000
   read-timeout: 60000
 chattts:

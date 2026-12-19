@@ -69,7 +69,7 @@
     <van-popup v-model:show="showItem" position="bottom" round>
       <div class="popup-body">
         <h3 class="page-title">{{ itemForm.id ? '编辑字典项' : '新增字典项' }}</h3>
-        <van-field v-model="itemForm.itemText" label="显示文本" placeholder="如：政务办事" />
+        <van-field v-model="itemForm.itemText" label="显示文本" placeholder="如：手机操作" />
         <van-field v-model="itemForm.itemValue" label="值" placeholder="如：gov" />
         <van-field v-model="itemForm.sort" label="排序" type="number" placeholder="数字越小越靠前" />
         <van-field label="启用">

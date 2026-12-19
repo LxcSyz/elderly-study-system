@@ -35,7 +35,7 @@ public class MockDataService {
     private static final int[] COURSE_WEIGHTS = {
             8, 5, 8, 5, 7, 5, 5, 6, 6, 4, 5, 9, 7, 9, 7, 5, 5};
 
-    /** 虚拟学员常住地区（与政务政策/办事入口种子数据保持一致，支撑分地区看板演示） */
+    /** 虚拟学员常住地区（支撑分地区看板演示） */
     private static final String[][] REGIONS = {
             {"北京市", "北京市", "东城区"},
             {"北京市", "北京市", "朝阳区"},

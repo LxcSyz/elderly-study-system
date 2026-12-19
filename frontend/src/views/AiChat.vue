@@ -31,12 +31,15 @@
     </div>
 
     <!-- 语音输入提示：系统识别或录音上传 -->
-    <van-overlay :show="listening || recording || recognizing" class="voice-overlay" @click="stopVoice">
+    <van-overlay :show="listening || recording || recognizing" class="voice-overlay" @click="cancelVoice">
       <div class="voice-box" @click.stop>
         <div class="voice-wave">🎤</div>
         <div class="voice-tip">{{ voiceTip }}</div>
-        <van-button v-if="!recognizing" round plain type="primary" @click="stopVoice">说完了</van-button>
-        <van-loading v-else type="spinner" color="#16a34a" />
+        <van-loading v-if="recognizing" type="spinner" color="#16a34a" />
+        <div class="voice-box-actions">
+          <van-button v-if="!recognizing" round type="primary" @click="stopVoice">说完了</van-button>
+          <van-button round plain type="default" @click="cancelVoice">取消</van-button>
+        </div>
       </div>
     </van-overlay>
 
@@ -44,9 +47,12 @@
     <div class="chat-input-bar">
       <van-field
         v-model="input"
+        type="textarea"
+        rows="1"
+        :autosize="{ maxHeight: 140, minHeight: 28 }"
         placeholder="可以打字，也可以点话筒直接问"
         clearable
-        @keyup.enter="send()"
+        @keyup.enter.exact.prevent="send()"
       />
       <van-button
         class="voice-btn"
@@ -60,7 +66,7 @@
       <van-button class="send-btn" type="primary" size="large" @click="send()">发送</van-button>
     </div>
 
-    <van-tabbar route :fixed="false" safe-area-inset-bottom>
+    <van-tabbar v-show="!keyboardOpen" route :fixed="false" safe-area-inset-bottom>
       <van-tabbar-item replace to="/home" icon="home-o">首页</van-tabbar-item>
       <van-tabbar-item replace to="/courses" icon="bookmark-o">课程</van-tabbar-item>
       <van-tabbar-item replace to="/ai" icon="chat-o">AI问答</van-tabbar-item>
@@ -70,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { showToast } from 'vant'
 import { Capacitor } from '@capacitor/core'
 import { SpeechRecognition } from '@capacitor-community/speech-recognition'
@@ -83,6 +89,20 @@ import TtsPlayer from '../components/TtsPlayer.vue'
 const input = ref('')
 const sending = ref(false)
 const listRef = ref(null)
+const keyboardOpen = ref(false)
+let baseViewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0
+
+const updateKeyboardState = () => {
+  const currentH = window.visualViewport?.height || window.innerHeight
+  if (currentH > baseViewportHeight) baseViewportHeight = currentH
+  keyboardOpen.value = baseViewportHeight - currentH > 120
+}
+
+onMounted(() => {
+  baseViewportHeight = window.visualViewport?.height || window.innerHeight
+  window.addEventListener('resize', updateKeyboardState)
+  window.visualViewport?.addEventListener('resize', updateKeyboardState)
+})
 
 // ---------- 语音输入：系统识别优先，失败时录音上传本地 FunASR ----------
 const listening = ref(false)     // 系统识别中
@@ -93,6 +113,23 @@ let nativeListener = null
 let nativeStateListener = null
 let recorder: VoiceRecorder | null = null
 let nativeText = ''
+let voiceSession = 0
+let asrAbortController: AbortController | null = null
+
+const cleanupNativeListeners = async () => {
+  const l1 = nativeListener
+  const l2 = nativeStateListener
+  nativeListener = null
+  nativeStateListener = null
+  if (l1) await l1.remove().catch(() => {})
+  if (l2) await l2.remove().catch(() => {})
+}
+
+const stopNativePluginSafe = () =>
+  Promise.race([
+    SpeechRecognition.stop().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 800))
+  ])
 
 const voiceTip = computed(() => {
   if (recognizing.value) return '正在识别您说的话…'
@@ -148,15 +185,19 @@ let activeSpeechMode: 'native' | 'web' | null = null
 
 // App 端：优先调用手机系统识别
 const startNative = async () => {
+  const sid = ++voiceSession
   const { available } = await SpeechRecognition.available()
+  if (sid !== voiceSession) return
   if (!available) { await startFallback(); return }
   const perm = await SpeechRecognition.requestPermissions()
+  if (sid !== voiceSession) return
   if (perm.speechRecognition !== 'granted') {
     showToast('请在系统设置中允许麦克风权限')
     return
   }
   nativeText = ''
   nativeListener = await SpeechRecognition.addListener('partialResults', (data) => {
+    if (sid !== voiceSession) return
     const text = data.matches?.[0]?.trim()
     if (text) {
       nativeText = text
@@ -165,10 +206,16 @@ const startNative = async () => {
   })
   // 系统识别静音后会自动结束，此时自动收尾并发送
   nativeStateListener = await SpeechRecognition.addListener('listeningState', (data) => {
-    if (data.status === 'stopped' && listening.value) {
-      setTimeout(() => finishNative(false), 300)
+    if (sid === voiceSession && data.status === 'stopped' && listening.value) {
+      setTimeout(() => {
+        if (sid === voiceSession && listening.value) finishNative(false)
+      }, 300)
     }
   })
+  if (sid !== voiceSession) {
+    await cleanupNativeListeners()
+    return
+  }
   activeSpeechMode = 'native'
   listening.value = true
   try {
@@ -179,42 +226,31 @@ const startNative = async () => {
       popup: false
     })
   } catch (e) {
-    activeSpeechMode = null
-    listening.value = false
-    if (nativeListener) {
-      await nativeListener.remove()
-      nativeListener = null
+    if (sid === voiceSession) {
+      activeSpeechMode = null
+      listening.value = false
     }
-    if (nativeStateListener) {
-      await nativeStateListener.remove()
-      nativeStateListener = null
-    }
+    await cleanupNativeListeners()
     throw e
   }
 }
 
 const finishNative = async (needStop = true) => {
   if (!listening.value) return
-  if (needStop) {
-    try {
-      await SpeechRecognition.stop()
-    } catch (e) { /* 已停止时忽略 */ }
-  }
-  await new Promise((resolve) => setTimeout(resolve, 250))
+  const sid = voiceSession
+  // 立即收起弹窗状态，防止原生 stop() 阻塞导致界面卡死无法关闭
   activeSpeechMode = null
   listening.value = false
-  if (nativeListener) {
-    await nativeListener.remove()
-    nativeListener = null
+  if (needStop) {
+    await stopNativePluginSafe()
   }
-  if (nativeStateListener) {
-    await nativeStateListener.remove()
-    nativeStateListener = null
-  }
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  await cleanupNativeListeners()
+  if (sid !== voiceSession) return
   const text = (nativeText || input.value).trim()
   if (text) {
     input.value = text
-    send(text)
+    showToast('已填入输入框，可检查后点击发送')
   } else {
     showToast('没有听清，请再说一遍')
   }
@@ -240,25 +276,35 @@ const startFallback = async () => {
 const stopFallback = async () => {
   const current = recorder
   if (!current) return
+  const sid = voiceSession
   recorder = null
   recording.value = false
   recognizing.value = true
+  asrAbortController?.abort()
+  asrAbortController = new AbortController()
   try {
     const raw = await current.stop()
+    if (sid !== voiceSession) return
     if (raw.size < 800) throw new Error('录音太短')
     const wav = await toWav16k(raw)
-    const res = await transcribeAudio(wav)
+    if (sid !== voiceSession) return
+    const res = await transcribeAudio(wav, { signal: asrAbortController.signal })
+    if (sid !== voiceSession) return
     const text = (res.data?.text || '').trim()
     if (!text) {
       showToast('没有听清，请再说一遍')
       return
     }
     input.value = text
-    send(text)
+    showToast('已填入输入框，可检查后点击发送')
   } catch (e) {
+    if (sid !== voiceSession) return
     showToast('语音识别暂时不可用，请直接打字')
   } finally {
-    recognizing.value = false
+    if (sid === voiceSession) {
+      recognizing.value = false
+      asrAbortController = null
+    }
   }
 }
 
@@ -269,7 +315,7 @@ const stopWeb = () => {
   } catch (e) { /* 忽略重复停止 */ }
   activeSpeechMode = null
   listening.value = false
-  if (input.value.trim()) send()
+  if (input.value.trim()) showToast('已填入输入框，可检查后点击发送')
 }
 
 const toggleVoice = () => {
@@ -281,7 +327,8 @@ const toggleVoice = () => {
   }
   if (recording.value) { stopFallback(); return }
   if (Capacitor.isNativePlatform()) {
-    startNative().catch(() => startFallback())
+    // 国内安卓系统原生识别常因连不上 Google 服务超时，App 端直接走本地录音 + 后端 FunASR
+    startFallback()
   } else if (webSpeechSupported()) {
     startWeb()
   } else {
@@ -298,23 +345,37 @@ const stopVoice = () => {
   else if (webRecognition) stopWeb()
 }
 
-onBeforeUnmount(() => {
+/** 随时立即取消/关闭语音输入（含识别等待中） */
+const cancelVoice = () => {
+  voiceSession++
+  const wasNative = activeSpeechMode === 'native' || listening.value
+  activeSpeechMode = null
+  listening.value = false
+  recording.value = false
+  recognizing.value = false
+  nativeText = ''
+  if (asrAbortController) {
+    asrAbortController.abort()
+    asrAbortController = null
+  }
   if (webRecognition) {
-    try {
-      webRecognition.abort()
-    } catch (e) { /* 忽略 */ }
+    try { webRecognition.abort() } catch (e) { /* 忽略 */ }
+    webRecognition = null
   }
-  if (nativeListener) {
-    nativeListener.remove().catch(() => {})
+  if (recorder) {
+    recorder.cancel()
+    recorder = null
   }
-  if (nativeStateListener) {
-    nativeStateListener.remove().catch(() => {})
-  }
-  if (listening.value && activeSpeechMode === 'native') {
+  cleanupNativeListeners()
+  if (wasNative && Capacitor.isNativePlatform()) {
     SpeechRecognition.stop().catch(() => {})
   }
-  activeSpeechMode = null
-  recorder?.cancel()
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateKeyboardState)
+  window.visualViewport?.removeEventListener('resize', updateKeyboardState)
+  cancelVoice()
 })
 
 const quickQuestions = [
@@ -398,6 +459,12 @@ const send = async (text) => {
   font-size: 18px;
   color: #444;
   margin: 14px 0 22px;
+}
+.voice-box-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
 }
 @keyframes pulse {
   0%, 100% { transform: scale(1); }

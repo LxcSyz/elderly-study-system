@@ -23,6 +23,7 @@
           </template>
           <template #title>
             <div class="msg-title-row">
+              <van-tag plain type="primary" class="msg-type-tag">{{ typeLabelOf(m.msgType) }}</van-tag>
               <span class="msg-title">{{ m.title }}</span>
               <span v-if="m.isRead === 0" class="dot"></span>
             </div>
@@ -44,6 +45,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getMessages, getMessageSummary, markMessageRead, markAllMessagesRead } from '../api/message'
+import { getDictItems } from '../api/dict'
 import TtsPlayer from '../components/TtsPlayer.vue'
 
 const router = useRouter()
@@ -55,8 +57,15 @@ const loading = ref(false)
 const finished = ref(false)
 const unreadCount = ref(0)
 
-const ICONS = { SYSTEM: '📢', REMINDER: '⏰', GOV: '🏛', EXCHANGE: '🎁' }
+const ICONS = { SYSTEM: '📢', REMINDER: '⏰', EXCHANGE: '🎁' }
 const iconOf = (t) => ICONS[t] || '🔔'
+
+const typeLabels = ref<Record<string, string>>({
+  SYSTEM: '系统公告',
+  REMINDER: '提醒通知',
+  EXCHANGE: '兑换通知'
+})
+const typeLabelOf = (t: string) => typeLabels.value[t] || t || '系统通知'
 
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
 
@@ -98,9 +107,20 @@ const onReadAll = async () => {
 
 onMounted(async () => {
   try {
-    const res = await getMessageSummary()
-    unreadCount.value = res.data?.unreadCount ?? res.data?.unread ?? 0
-  } catch (e) { /* 忽略汇总失败 */ }
+    const [sumRes, dictRes] = await Promise.all([
+      getMessageSummary().catch(() => null),
+      getDictItems('message_type').catch(() => null)
+    ])
+    if (sumRes?.data) {
+      unreadCount.value = sumRes.data.unreadCount ?? sumRes.data.unread ?? 0
+    }
+    const items = (dictRes?.data || []).filter((i) => i.status !== 0)
+    if (items.length) {
+      const next: Record<string, string> = { ...typeLabels.value }
+      items.forEach((i) => { next[i.itemValue] = i.itemText })
+      typeLabels.value = next
+    }
+  } catch (e) { /* 忽略汇总或字典加载失败 */ }
 })
 </script>
 
@@ -126,12 +146,15 @@ onMounted(async () => {
 }
 .msg-icon.system { background: #e8f0ff; }
 .msg-icon.reminder { background: #fff1e2; }
-.msg-icon.gov { background: #eaf8ee; }
 .msg-icon.exchange { background: #fdeef3; }
 .msg-title-row {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+}
+.msg-type-tag {
+  flex-shrink: 0;
 }
 .msg-title {
   font-size: 17px;

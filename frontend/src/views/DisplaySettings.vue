@@ -58,7 +58,7 @@
         @click="showArea = true"
       />
       <p class="section-tip" style="padding: 6px 16px 0;">
-        地区用于本地政务政策、办事入口与本地化课程展示
+        地区用于本地化课程展示与推荐
       </p>
       <div class="save-region">
         <van-button block type="primary" size="large" :loading="saving" @click="saveRegion">

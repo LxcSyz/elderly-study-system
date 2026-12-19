@@ -1,6 +1,6 @@
 const managerPages = new Set([
   '/admin/courses', '/admin/categories', '/admin/announcements',
-  '/admin/prizes', '/admin/gov', '/admin/companion', '/admin/dict',
+  '/admin/prizes', '/admin/companion', '/admin/dict',
   '/admin/spark-tasks', '/admin/classification-review', '/admin/profile'
 ])
 

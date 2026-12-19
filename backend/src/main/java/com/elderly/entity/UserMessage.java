@@ -25,7 +25,7 @@ public class UserMessage {
 
     private String content;
 
-    /** SYSTEM/REMINDER/GOV/EXCHANGE */
+    /** SYSTEM/REMINDER/EXCHANGE */
     private String msgType;
 
     private Long bizId;

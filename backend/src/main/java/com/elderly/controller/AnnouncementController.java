@@ -21,7 +21,7 @@ public class AnnouncementController {
 
     private final AnnouncementService announcementService;
 
-    /** 老人端：已发布公告列表（可按类型 SYSTEM/GOV 过滤） */
+    /** 老人端：已发布公告列表 */
     @GetMapping("/list")
     public Result<List<Announcement>> list(@RequestParam(required = false) String type) {
         return Result.success(announcementService.publishedList(type));

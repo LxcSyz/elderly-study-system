@@ -48,7 +48,7 @@
           is-link
           readonly
           label="常住地区"
-          placeholder="请选择省/市/区（用于本地政务与课程）"
+          placeholder="请选择省/市/区（用于本地课程推荐）"
           :rules="[{ required: true, message: '请选择常住地区' }]"
           @click="showArea = true"
         />

@@ -52,8 +52,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/login", "/api/register", "/api/auth/login", "/api/auth/register", "/uploads/**").permitAll()
-                // 课程列表与详情公开可看（详情接口对匿名用户不返回学习进度）
-                .requestMatchers(HttpMethod.GET, "/api/course/list", "/api/course/*").permitAll()
+                // 课程列表、详情与课后互动选择题公开可看（详情接口对匿名用户不返回学习进度）
+                .requestMatchers(HttpMethod.GET, "/api/course/list", "/api/course/*", "/api/course/*/quizzes").permitAll()
                 .anyRequest().authenticated())
             // 401/403 JSON 响应
             .exceptionHandling(handling -> handling

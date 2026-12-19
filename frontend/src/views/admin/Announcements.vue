@@ -6,7 +6,6 @@
       <van-radio-group v-model="filterType" direction="horizontal" @change="load">
         <van-radio name="">全部</van-radio>
         <van-radio name="SYSTEM">系统公告</van-radio>
-        <van-radio name="GOV">政务消息</van-radio>
       </van-radio-group>
       <van-button type="primary" size="small" icon="plus" @click="openAdd">发布公告</van-button>
     </div>
@@ -14,8 +13,8 @@
     <div v-for="a in list" :key="a.id" class="admin-course-card">
       <div class="course-line">
         <span class="c-title">{{ a.title }}</span>
-        <van-tag :type="a.annType === 'GOV' ? 'primary' : 'warning'">
-          {{ a.annType === 'GOV' ? '政务消息' : '系统公告' }}
+        <van-tag type="warning">
+          系统公告
         </van-tag>
         <van-tag :type="a.status === 1 ? 'success' : 'default'">{{ a.status === 1 ? '已发布' : '下架' }}</van-tag>
       </div>
@@ -45,7 +44,6 @@
           <template #input>
             <van-radio-group v-model="form.annType" direction="horizontal">
               <van-radio name="SYSTEM">系统公告</van-radio>
-              <van-radio name="GOV">政务消息</van-radio>
             </van-radio-group>
           </template>
         </van-field>

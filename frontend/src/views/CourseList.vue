@@ -1,11 +1,13 @@
 <template>
   <div class="course-list-page">
-    <van-nav-bar title="全部课程" />
+    <div class="course-list-sticky-header">
+      <van-nav-bar title="全部课程" />
 
-    <!-- 分类筛选 -->
-    <van-dropdown-menu>
-      <van-dropdown-item v-model="filterCid" :options="categoryOptions" @change="onFilterChange" />
-    </van-dropdown-menu>
+      <!-- 分类筛选 -->
+      <van-dropdown-menu>
+        <van-dropdown-item v-model="filterCid" :options="categoryOptions" @change="onFilterChange" />
+      </van-dropdown-menu>
+    </div>
 
     <!-- 课程分页列表（上拉加载） -->
     <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多课程了" @load="onLoad">
@@ -91,7 +93,10 @@ const refresh = () => {
   onLoad()
 }
 
-const onFilterChange = () => refresh()
+const onFilterChange = () => {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+  refresh()
+}
 
 onMounted(async () => {
   // 分类下拉选项（顶级 + 子级，带缩进）
@@ -113,3 +118,13 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.course-list-sticky-header {
+  position: sticky;
+  top: var(--app-safe-top, 0px);
+  z-index: 30;
+  background: var(--app-surface, #fff);
+  box-shadow: 0 2px 10px rgba(28, 76, 44, 0.05);
+}
+</style>

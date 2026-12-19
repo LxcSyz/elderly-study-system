@@ -38,8 +38,8 @@ export function updateTtsVoice(data: { voice: string }): Promise<ApiResult<null>
 }
 
 // 【管理端】一键预热老人端全部朗读语音（课程/政策/消息/话术/奖品）
-// mode: default=系统默认音色 local=全部本地音色 all=全部音色(含在线方言)
-export function startTtsPrewarm(mode: 'default' | 'local' | 'all' = 'default'): Promise<ApiResult<null>> {
+// mode: default=系统默认音色 local=全部本地音色 dialects=全部方言(标准语速3路并发) all=全部音色 或 逗号分隔的具体音色key
+export function startTtsPrewarm(mode: string = 'default'): Promise<ApiResult<null>> {
   return request.post<any, ApiResult<null>>('/tts/prewarm', { mode }, { timeout: 15000 })
 }
 

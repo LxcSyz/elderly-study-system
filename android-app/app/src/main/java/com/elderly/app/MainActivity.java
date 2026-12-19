@@ -41,13 +41,13 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false); // 允许 TTS 音频自动播放
         s.setTextZoom(100);                    // 字号由应用内适老化设置控制，不随系统字体缩放
-        s.setSupportMultipleWindows(true);     // 支持 window.open（政务网站跳转）
+        s.setSupportMultipleWindows(true);     // 支持 window.open（外部链接跳转）
 
         // 应用内导航全部留在 WebView 中
         webView.setWebViewClient(new WebViewClient());
 
         webView.setWebChromeClient(new WebChromeClient() {
-            // window.open（政务网站跳转等外部链接）交给系统浏览器打开，并在打开后销毁临时 WebView 防泄漏
+            // window.open（外部链接）交给系统浏览器打开，并在打开后销毁临时 WebView 防泄漏
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog,
                                           boolean isUserGesture, Message resultMsg) {

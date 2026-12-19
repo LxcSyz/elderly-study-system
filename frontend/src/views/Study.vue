@@ -12,35 +12,87 @@
       </div>
     </div>
 
-    <!-- 视频（B站官方播放器内嵌 / 直链视频文件） -->
-    <div v-if="course.videoUrl" class="video-wrap">
-      <iframe
-        v-if="isBiliUrl(course.videoUrl)"
-        class="course-video bili-embed"
-        :src="biliEmbedUrl(course.videoUrl)"
-        scrolling="no"
-        frameborder="no"
-        allowfullscreen="true"
-        allow="encrypted-media; fullscreen;"
-      ></iframe>
-      <video
-        v-else
-        ref="videoRef"
-        class="course-video"
-        :src="mediaUrl(course.videoUrl)"
-        controls
-        preload="metadata"
-        @timeupdate="onTimeUpdate"
-        @playing="studyClock.setPlaying(true)"
-        @pause="studyClock.setPlaying(false)"
-        @waiting="studyClock.setPlaying(false)"
-        @seeking="studyClock.setPlaying(false)"
-        @ended="onVideoEnd"
-      ></video>
+    <!-- 视频（播放时自动吸顶，未播放/暂停时随页面划走，也可一键收起） -->
+    <div
+      v-if="course.videoUrl"
+      class="video-stage"
+      :class="{ 'is-sticky': videoSticky && !videoCollapsed && !videoFullscreen }"
+    >
+      <div
+        v-show="!videoCollapsed"
+        ref="videoWrapRef"
+        class="video-wrap"
+        :class="{ 'is-fullscreen': videoFullscreen }"
+      >
+        <iframe
+          v-if="isBiliUrl(course.videoUrl)"
+          ref="biliFrameRef"
+          class="course-video bili-embed"
+          :src="biliEmbedUrl(course.videoUrl)"
+          scrolling="no"
+          frameborder="no"
+          allowfullscreen="true"
+          webkitallowfullscreen="true"
+          mozallowfullscreen="true"
+          allow="autoplay; encrypted-media; fullscreen *;"
+        ></iframe>
+        <video
+          v-else
+          ref="videoRef"
+          class="course-video"
+          :src="mediaUrl(course.videoUrl)"
+          controls
+          playsinline
+          preload="metadata"
+          @timeupdate="onTimeUpdate"
+          @playing="onVideoPlaying"
+          @pause="onVideoPaused"
+          @waiting="studyClock.setPlaying(false)"
+          @seeking="studyClock.setPlaying(false)"
+          @ended="onVideoEnd"
+        ></video>
+        <button
+          v-if="videoFullscreen"
+          type="button"
+          class="video-fs-exit"
+          @click="toggleVideoFullscreen"
+        >
+          ✕ 退出全屏
+        </button>
+      </div>
+      <div class="video-toolbar">
+        <van-button
+          v-if="videoCollapsed"
+          size="small"
+          round
+          plain
+          type="primary"
+          @click="videoCollapsed = false"
+        >
+          ▶ 展开课程视频
+        </van-button>
+        <template v-else>
+          <van-button
+            size="small"
+            round
+            plain
+            :type="videoSticky ? 'warning' : 'default'"
+            @click="toggleVideoSticky"
+          >
+            {{ videoSticky ? '取消固定（可划走）' : '📌 固定视频' }}
+          </van-button>
+          <van-button size="small" round plain type="default" @click="collapseVideo">
+            收起视频
+          </van-button>
+          <van-button size="small" round plain type="primary" @click="toggleVideoFullscreen">
+            ⛶ 横屏全屏
+          </van-button>
+        </template>
+      </div>
     </div>
 
-    <!-- 图文内容（滚动学习；视频课也可继续阅读） -->
-    <div class="content-wrap" ref="contentRef" @scroll="onContentScroll" @pointerdown="studyClock.read()" @keydown="studyClock.read()">
+    <!-- 图文内容（整页自然滚动学习；视频未播放时可顺滑划走） -->
+    <div class="content-wrap" ref="contentRef" @pointerdown="studyClock.read()" @keydown="studyClock.read()">
       <div class="tts-row">
         <TtsPlayer v-if="listenText" :text="listenText" />
       </div>
@@ -86,6 +138,12 @@ const id = route.params.id
 const course = ref({})
 const progress = ref(0)
 const finished = ref(false)
+const videoWrapRef = ref<HTMLElement | null>(null)
+const biliFrameRef = ref<HTMLIFrameElement | null>(null)
+const videoFullscreen = ref(false)
+const videoPlaying = ref(false)
+const videoCollapsed = ref(false)
+const videoSticky = computed(() => videoPlaying.value)
 const videoRef = ref(null)
 const contentRef = ref(null)
 const readingSize = ref(18)
@@ -175,19 +233,49 @@ const onTimeUpdate = () => {
   progress.value = Math.max(progress.value, Math.min(100, (v.currentTime / v.duration) * 100))
 }
 
+const onVideoPlaying = () => {
+  videoPlaying.value = true
+  studyClock.setPlaying(true)
+}
+
+const onVideoPaused = () => {
+  videoPlaying.value = false
+  studyClock.setPlaying(false)
+}
+
 const onVideoEnd = () => {
+  videoPlaying.value = false
   studyClock.setPlaying(false)
   saveProgress(100)
 }
 
-// 图文：滚动进度
-const onContentScroll = () => {
+// B站跨域 iframe 无法直接读播放状态：当焦点落入 iframe 时视为开始播放并自动吸顶
+const onWindowBlur = () => {
+  if (biliFrameRef.value && document.activeElement === biliFrameRef.value && !videoCollapsed.value) {
+    videoPlaying.value = true
+  }
+}
+
+const toggleVideoSticky = () => {
+  videoPlaying.value = !videoPlaying.value
+}
+
+const collapseVideo = () => {
+  if (videoRef.value && typeof (videoRef.value as HTMLVideoElement).pause === 'function') {
+    ;(videoRef.value as HTMLVideoElement).pause()
+  }
+  videoPlaying.value = false
+  videoCollapsed.value = true
+}
+
+// 图文：整页自然滚动进度
+const onPageScroll = () => {
   studyClock.read()
-  const el = contentRef.value
-  if (!el) return
-  const max = el.scrollHeight - el.clientHeight
+  const doc = document.documentElement
+  const scrollTop = window.scrollY || doc.scrollTop || 0
+  const max = doc.scrollHeight - window.innerHeight
   if (max <= 0) return
-  progress.value = Math.max(progress.value, Math.min(100, (el.scrollTop / max) * 100))
+  progress.value = Math.max(progress.value, Math.min(100, (scrollTop / max) * 100))
   if (progress.value >= 70) saveProgress(70) // 滚动到 70% 算 70
 }
 
@@ -197,6 +285,29 @@ const markDone = () => {
 
 const changeReadingSize = (delta) => {
   readingSize.value = Math.max(16, Math.min(26, readingSize.value + delta))
+}
+
+const syncFullscreenState = () => {
+  const fsEl = document.fullscreenElement || (document as any).webkitFullscreenElement
+  videoFullscreen.value = Boolean(fsEl && videoWrapRef.value && (fsEl === videoWrapRef.value || videoWrapRef.value.contains(fsEl)))
+}
+
+const toggleVideoFullscreen = async () => {
+  const el = videoWrapRef.value as any
+  if (!el) return
+  try {
+    const fsEl = document.fullscreenElement || (document as any).webkitFullscreenElement
+    if (fsEl) {
+      if (document.exitFullscreen) await document.exitFullscreen()
+      else if ((document as any).webkitExitFullscreen) await (document as any).webkitExitFullscreen()
+    } else {
+      if (el.requestFullscreen) await el.requestFullscreen()
+      else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen()
+      else if ((videoRef.value as any)?.webkitEnterFullscreen) (videoRef.value as any).webkitEnterFullscreen()
+    }
+  } catch {
+    showToast('当前播放器暂不支持全屏')
+  }
 }
 
 onMounted(async () => {
@@ -215,6 +326,10 @@ onMounted(async () => {
   studyClock.setVisible(document.visibilityState === 'visible')
   if (!course.value.videoUrl) studyClock.read()
   document.addEventListener('visibilitychange', onVisibilityChange)
+  document.addEventListener('fullscreenchange', syncFullscreenState)
+  document.addEventListener('webkitfullscreenchange', syncFullscreenState)
+  window.addEventListener('scroll', onPageScroll, { passive: true })
+  window.addEventListener('blur', onWindowBlur)
   // Save only effective minutes or changed progress.
   saveTimer = setInterval(() => {
     saveProgress(progress.value)
@@ -225,8 +340,73 @@ onBeforeUnmount(() => {
   disposed = true
   studyClock.setVisible(false)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  document.removeEventListener('fullscreenchange', syncFullscreenState)
+  document.removeEventListener('webkitfullscreenchange', syncFullscreenState)
+  window.removeEventListener('scroll', onPageScroll)
+  window.removeEventListener('blur', onWindowBlur)
   if (saveTimer) clearInterval(saveTimer)
   // 离开页面时兜底保存
   saveProgress(progress.value)
 })
 </script>
+
+<style scoped>
+.video-stage {
+  transition: box-shadow 0.2s ease;
+}
+
+.video-stage.is-sticky {
+  position: sticky;
+  top: var(--app-safe-top, 0px);
+  z-index: 20;
+  padding-top: 4px;
+  padding-bottom: 6px;
+  background: var(--app-bg, #f6f8f5);
+  box-shadow: 0 6px 18px rgba(17, 24, 39, 0.08);
+}
+
+.video-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px 16px 2px;
+}
+
+.video-wrap:fullscreen,
+.video-wrap.is-fullscreen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  border-radius: 0 !important;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-wrap:fullscreen .course-video,
+.video-wrap.is-fullscreen .course-video {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100vh;
+  aspect-ratio: auto !important;
+  border: none;
+}
+
+.video-fs-exit {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 9999;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+</style>

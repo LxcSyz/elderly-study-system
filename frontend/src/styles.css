@@ -670,17 +670,31 @@ html.high-contrast .login-page .van-field__control { color: #111; }
 
 /* ---------- 弹窗表单 ---------- */
 .popup-body {
-  padding: 20px 16px 34px;
-  max-height: 78vh;
+  padding: 20px 18px 16px;
+  max-height: 82vh;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .popup-body .page-title {
-  margin-bottom: 16px;
+  margin-bottom: 6px;
+}
+
+.popup-body .van-field {
+  border-radius: 12px;
+  overflow: visible;
 }
 
 .form-actions {
-  margin-top: 18px;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 8px;
+  padding: 12px 0 4px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, #ffffff 28%);
+  border-top: 1px solid #eef2f7;
 }
 
 .current-file {
@@ -749,14 +763,17 @@ html.high-contrast .login-page .van-field__control { color: #111; }
 
 .admin-sidebar {
   flex-shrink: 0;
-  width: 188px;
+  width: 218px;
   background: #0f172a;
   position: sticky;
-  top: 46px;
-  height: calc(100vh - 46px);
+  top: 58px;
+  height: calc(100vh - 58px);
   overflow-y: auto;
+  padding-bottom: 24px;
+  box-sizing: border-box;
+  border-right: 1px solid #1e293b;
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }
 .admin-sidebar::-webkit-scrollbar {
   width: 6px;
@@ -784,32 +801,37 @@ html.high-contrast .login-page .van-field__control { color: #111; }
 .admin-content {
   flex: 1;
   min-width: 0;
-  padding: 22px 26px;
-  background: #f1f5f9;
+  padding: 24px 28px 36px;
+  background: #f8fafc;
 }
 
 .admin-page {
-  max-width: 1180px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 
 .admin-page .page-title {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 800;
   color: #0f172a;
-  margin: 2px 0 18px;
+  letter-spacing: -0.01em;
+  margin: 0 0 18px;
 }
 
-/* 后台通用卡片 */
+/* 后台通用卡片（仅过渡合成层 transform） */
 .admin-layout .user-card,
 .admin-layout .admin-course-card,
 .admin-layout .cat-item,
 .admin-layout .menu-item {
-  background: #fff;
-  border-radius: 14px;
-  border: 1px solid #eef2f7;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.04);
-  transition: box-shadow 0.2s, transform 0.2s;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.admin-layout .user-card:hover,
+.admin-layout .admin-course-card:hover {
+  border-color: #cbd5e1;
 }
 
 /* 后台用户卡片 */
@@ -918,34 +940,46 @@ html.high-contrast .login-page .van-field__control { color: #111; }
 /* 数据看板 */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  margin-bottom: 22px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 1024px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .admin-layout .stat-card {
-  background: #fff;
-  border-radius: 14px;
-  border: 1px solid #eef2f7;
-  padding: 20px 16px;
-  text-align: center;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.04);
-  transition: transform 0.2s, box-shadow 0.2s;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  border-top: 3px solid #15803d;
+  padding: 20px 20px 18px;
+  text-align: left;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: transform 0.16s ease;
 }
+.admin-layout .stat-card:nth-child(1) { border-top-color: #2563eb; }
+.admin-layout .stat-card:nth-child(2) { border-top-color: #15803d; }
+.admin-layout .stat-card:nth-child(3) { border-top-color: #0f766e; }
+.admin-layout .stat-card:nth-child(4) { border-top-color: #d97706; }
 .admin-layout .stat-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.14);
+  transform: translateY(-2px);
 }
 
 .stat-num {
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 800;
-  color: #2563eb;
-  line-height: 1.25;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .stat-label {
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
   color: #64748b;
   margin-top: 6px;
 }
@@ -954,9 +988,9 @@ html.high-contrast .login-page .van-field__control { color: #111; }
   font-size: 16px;
   font-weight: 700;
   color: #0f172a;
-  margin: 20px 0 10px;
-  padding-left: 10px;
-  border-left: 4px solid #2563eb;
+  margin: 24px 0 12px;
+  padding-left: 12px;
+  border-left: 4px solid #15803d;
 }
 
 .chart {

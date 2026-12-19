@@ -198,8 +198,8 @@ public class CourseServiceImpl implements CourseService {
         // 生活服务-就医挂号(21)
         put("挂号", 21L); put("医院", 21L); put("就医", 21L); put("看病", 21L);
         put("体检", 21L); put("医保", 21L); put("电子健康卡", 21L); put("预约", 21L);
-        // 生活服务-政务办事(22)
-        put("政务", 22L); put("社保", 22L); put("公积金", 22L); put("养老金", 22L);
+        // 生活服务-便民办事(22)
+        put("社保", 22L); put("公积金", 22L); put("养老金", 22L);
         put("退休", 22L); put("办事大厅", 22L); put("身份", 22L); put("户口", 22L);
         put("证件", 22L); put("认证", 22L); put("人脸识别", 22L); put("电子证照", 22L);
         // 生活服务-便民缴费(23)
@@ -231,7 +231,7 @@ public class CourseServiceImpl implements CourseService {
     /** 顶级兜底分类（关键词命中顶级但无子级精确匹配时用） */
     private static final Map<String, Long> KEYWORD_TO_TOP = new LinkedHashMap<>() {{
         put("手机", 1L); put("智能", 1L);
-        put("挂号", 2L); put("政务", 2L); put("缴费", 2L);
+        put("挂号", 2L); put("社保", 2L); put("缴费", 2L);
         put("诈骗", 3L); put("骗", 3L); put("安全", 3L);
         put("健康", 4L); put("运动", 4L); put("养生", 4L);
         put("娱乐", 5L); put("休闲", 5L);

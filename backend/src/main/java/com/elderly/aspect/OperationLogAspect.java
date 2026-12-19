@@ -48,7 +48,6 @@ public class OperationLogAspect {
         MODULE_MAP.put("/api/announcement", "公告管理");
         MODULE_MAP.put("/api/prize", "积分福利");
         MODULE_MAP.put("/api/exchange", "积分福利");
-        MODULE_MAP.put("/api/gov", "政务管理");
         MODULE_MAP.put("/api/dict", "数据字典");
         MODULE_MAP.put("/api/config", "参数配置");
         MODULE_MAP.put("/api/companion", "陪伴话术");

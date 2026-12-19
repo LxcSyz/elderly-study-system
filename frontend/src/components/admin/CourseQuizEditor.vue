@@ -137,6 +137,7 @@ const loadList = async () => {
     list.value = Array.isArray(res.data) ? res.data : []
   } catch {
     list.value = []
+    showToast('互动选择题加载失败，请确认后端已启动并刷新重试')
   } finally {
     loading.value = false
   }

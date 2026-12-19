@@ -7,7 +7,7 @@ import axios from 'axios'
 import { showToast } from 'vant'
 import router from '../router'
 import { useUserStore } from '../store/user'
-import { API_BASE } from './api-base'
+import { getApiBase } from './api-base'
 
 /**
  * 本项目请求实例的最小类型（axios 包同时提供 ESM/CJS 两套类型定义，
@@ -26,12 +26,13 @@ interface RequestInstance {
 }
 
 const request = (axios as any).create({
-  baseURL: API_BASE,
+  baseURL: getApiBase(),
   timeout: 20000
 }) as RequestInstance
 
-// 请求拦截器：附加 token
+// 请求拦截器：动态同步最新服务器地址并附加 token
 request.interceptors.request.use((config) => {
+  config.baseURL = getApiBase()
   const store = useUserStore()
   if (store.token) {
     config.headers.Authorization = `Bearer ${store.token}`

@@ -21,6 +21,21 @@ public class AsrConfig {
     /** 本地 FunASR 服务识别接口 */
     private String url = "http://127.0.0.1:10096/transcribe";
 
+    /** 服务未启动时是否由后端自动拉起 tools/asr_server.py */
+    private boolean autoStart = true;
+
+    /** Python 解释器路径（留空时自动复用 chattts.direct-python） */
+    private String python = "";
+
+    /** 本地 ASR 服务脚本路径 */
+    private String script = "tools/asr_server.py";
+
+    /** 本地 ASR 监听端口 */
+    private int port = 10096;
+
+    /** 自动拉起等待就绪的超时时间（毫秒） */
+    private long startupTimeout = 120000;
+
     private int connectTimeout = 3000;
 
     /** 单次识别超时（毫秒），本地模型首次加载较慢 */

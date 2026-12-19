@@ -3,29 +3,33 @@
     <h3 class="page-title">✅ 审核问答库</h3>
     <p class="page-tip">
       老人提问时优先匹配本库并直接返回人工审核的准确回答，未命中再交由 AI 大模型回答。
-      停用或删除的条目不参与匹配。
+      本库属于智能问答 RAG 链路中的权威审核知识库，停用或删除的条目不参与匹配。
     </p>
 
     <!-- 筛选栏 -->
-    <div class="filter-bar">
-      <van-dropdown-menu>
-        <van-dropdown-item v-model="filterCategory" :options="categoryOptions" @change="reload" />
-        <van-dropdown-item v-model="filterStatus" :options="statusOptions" @change="reload" />
-      </van-dropdown-menu>
-      <van-field
-        v-model="keyword"
-        placeholder="搜索问题/关键词/答案"
-        clearable
-        size="small"
-        class="search-box"
-        @keyup.enter="reload"
-        @clear="reload"
-      >
-        <template #button>
-          <van-button size="small" type="primary" @click="reload">搜索</van-button>
-        </template>
-      </van-field>
-      <van-button type="primary" size="small" icon="plus" @click="openAdd">新增问答</van-button>
+    <div class="admin-toolbar faq-toolbar">
+      <div class="faq-filters">
+        <van-dropdown-menu class="faq-dropdown">
+          <van-dropdown-item v-model="filterCategory" :options="categoryOptions" @change="reload" />
+          <van-dropdown-item v-model="filterStatus" :options="statusOptions" @change="reload" />
+        </van-dropdown-menu>
+        <van-field
+          v-model="keyword"
+          placeholder="搜索问题/关键词/答案"
+          clearable
+          size="small"
+          class="search-box"
+          @keyup.enter="reload"
+          @clear="reload"
+        >
+          <template #button>
+            <van-button size="small" type="primary" @click="reload">搜索</van-button>
+          </template>
+        </van-field>
+      </div>
+      <div class="toolbar-actions">
+        <van-button type="primary" size="small" icon="plus" @click="openAdd">新增问答</van-button>
+      </div>
     </div>
 
     <!-- 问答卡片列表 -->
@@ -35,7 +39,7 @@
       </div>
       <div class="c-line faq-answer">答：{{ f.answer }}</div>
       <div class="c-line faq-meta">
-        <van-tag plain type="primary">{{ f.category }}</van-tag>
+        <van-tag plain type="primary">{{ categoryLabel(f.category) }}</van-tag>
         <van-tag :type="f.status === 1 ? 'success' : 'default'" plain>
           {{ f.status === 1 ? '已审核启用' : '已停用' }}
         </van-tag>
@@ -60,7 +64,7 @@
     />
 
     <!-- 新增/编辑弹层 -->
-    <van-popup v-model:show="showPopup" position="bottom" round :style="{ maxHeight: '90%' }">
+    <van-popup v-model:show="showPopup" position="bottom" round closeable :style="{ maxHeight: '90%' }">
       <div class="popup-body">
         <h3 class="page-title">{{ form.id ? '编辑审核问答' : '新增审核问答' }}</h3>
         <van-field v-model="form.question" label="标准问法" placeholder="老人完整这样问时直接命中" rows="1" type="textarea" autosize />
@@ -76,7 +80,7 @@
         <van-field label="业务分类">
           <template #input>
             <van-radio-group v-model="form.category" direction="horizontal">
-              <van-radio v-for="c in CATEGORIES.slice(1)" :key="c.value" :name="c.value">{{ c.label }}</van-radio>
+              <van-radio v-for="c in dictCategories" :key="c.value" :name="c.value">{{ c.label }}</van-radio>
             </van-radio-group>
           </template>
         </van-field>
@@ -94,19 +98,38 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { deleteFaq, getFaqPage, saveFaq } from '../../api/faq'
+import { getDictItems } from '../../api/dict'
 
-const CATEGORIES = [
-  { text: '全部分类', value: '' },
-  { text: '政务办事', value: '政务办事', label: '政务' },
-  { text: '手机操作', value: '手机操作', label: '手机' },
-  { text: '反诈安全', value: '反诈安全', label: '反诈' },
-  { text: '便民生活', value: '便民生活', label: '便民' },
+const DEFAULT_CATEGORIES = [
+  { text: '手机操作', value: '手机操作', label: '手机操作' },
+  { text: '反诈安全', value: '反诈安全', label: '反诈安全' },
+  { text: '便民生活', value: '便民生活', label: '便民生活' },
   { text: '其他', value: '其他', label: '其他' }
 ]
-const categoryOptions = CATEGORIES.map(({ text, value }) => ({ text, value }))
+const dictCategories = ref([...DEFAULT_CATEGORIES])
+const categoryOptions = computed(() => [
+  { text: '全部分类', value: '' },
+  ...dictCategories.value.map(({ text, value }) => ({ text, value }))
+])
+const categoryLabel = (val: string) =>
+  dictCategories.value.find((c) => c.value === val)?.text || val || '其他'
+
+const loadCategories = async () => {
+  try {
+    const res = await getDictItems('faq_category')
+    const items = (res.data || []).filter((i) => i.status !== 0)
+    if (items.length) {
+      dictCategories.value = items.map((i) => ({
+        text: i.itemText,
+        value: i.itemValue,
+        label: i.itemText
+      }))
+    }
+  } catch { /* 接口失败时保留默认兜底分类 */ }
+}
 const statusOptions = [
   { text: '全部状态', value: '' },
   { text: '已启用', value: 1 },
@@ -125,7 +148,7 @@ const filterStatus = ref('')
 
 const showPopup = ref(false)
 const enabled = ref(1)
-const form = reactive({ id: null, question: '', keywords: '', answer: '', category: '政务办事' })
+const form = reactive({ id: null, question: '', keywords: '', answer: '', category: '手机操作' })
 
 const reload = () => {
   page.value = 1
@@ -153,7 +176,7 @@ const openAdd = () => {
     question: '',
     keywords: '',
     answer: '',
-    category: filterCategory.value || '政务办事'
+    category: filterCategory.value || dictCategories.value[0]?.value || '手机操作'
   })
   enabled.value = 1
   showPopup.value = true
@@ -213,21 +236,36 @@ const remove = async (f) => {
   } catch (e) { /* 拦截器已提示 */ }
 }
 
-onMounted(load)
+onMounted(() => {
+  loadCategories()
+  load()
+})
 </script>
 
 <style scoped>
-.filter-bar {
+.faq-toolbar {
+  align-items: center;
+}
+.faq-filters {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
+}
+.faq-dropdown {
+  flex: 0 0 auto;
+  min-width: 210px;
 }
 .search-box {
   flex: 1;
-  min-width: 160px;
-  padding: 0;
+  min-width: 220px;
+  max-width: 420px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
 }
 .faq-answer {
   display: -webkit-box;

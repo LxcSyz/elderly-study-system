@@ -11,12 +11,10 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import com.elderly.entity.AiCompanionScript;
 import com.elderly.entity.CourseInfo;
-import com.elderly.entity.GovPolicy;
 import com.elderly.entity.Prize;
 import com.elderly.entity.UserMessage;
 import com.elderly.mapper.AiCompanionScriptMapper;
 import com.elderly.mapper.CourseInfoMapper;
-import com.elderly.mapper.GovPolicyMapper;
 import com.elderly.mapper.PrizeMapper;
 import com.elderly.mapper.UserMessageMapper;
 import com.elderly.service.TtsService;
@@ -36,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 老人端语音统一预热服务：
- * 把老人界面可枚举的朗读内容（课程正文/课程简介、政务政策、消息通知、
+ * 把老人界面可枚举的朗读内容（课程正文/课程简介、消息通知、
  * 陪伴话术、积分奖品）按选定音色提前合成到 uploads/tts 缓存，
  * 老人点击“听全文/点读”时直接命中缓存秒播，无需等待生成。
  * 单线程串行执行（本地 ChatTTS 单实例同时合成一条最稳），全程异步不阻塞接口。
@@ -47,7 +45,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class TtsPrewarmService {
 
     private final CourseInfoMapper courseInfoMapper;
-    private final GovPolicyMapper govPolicyMapper;
     private final UserMessageMapper userMessageMapper;
     private final AiCompanionScriptMapper aiCompanionScriptMapper;
     private final PrizeMapper prizeMapper;
@@ -85,7 +82,10 @@ public class TtsPrewarmService {
         });
     }
 
-    /** 预热执行线程：全 JVM 单线程串行，避免并发合成压垮本地 TTS 服务 */
+    /** 在线 edge-tts 预热并发度（兼顾提速与避免微软接口限流） */
+    private static final int EDGE_PREWARM_CONCURRENCY = 3;
+
+    /** 预热执行线程：主调度线程单线程运行，本地 ChatTTS 严格串行，在线 edge-tts 内部按 3 路并发 */
     private final ExecutorService executor =
             Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "tts-prewarm");
@@ -169,7 +169,7 @@ public class TtsPrewarmService {
         List<String> voices = resolveVoices(mode);
         // 先在调用线程收集条目（快），再异步合成
         List<Map.Entry<String, String>> items = collectItems();
-        int variants = voices.size() * 3;
+        int variants = voices.stream().mapToInt(v -> speedVariants(v).size()).sum();
         // stopped==true 表示用户点的是“继续预热”，保留上次的 done/failed/errors，
         // 让进度从上次停下的位置继续累计，前端显示不会出现 0% 跳变。
         boolean resume = stopped;
@@ -191,25 +191,42 @@ public class TtsPrewarmService {
         executor.submit(() -> run(items, voices));
     }
 
-    /** 解析音色范围 */
+    /** 解析音色范围：支持 default / local / dialects / all / 单个或逗号分隔多个音色 key */
     private List<String> resolveVoices(String mode) {
         if (mode == null || mode.isBlank() || "default".equalsIgnoreCase(mode)) {
             return List.of(sysConfigService.get("tts_default_voice", "default"));
         }
-        if ("local".equalsIgnoreCase(mode)) {
+        String trimmed = mode.trim();
+        if ("local".equalsIgnoreCase(trimmed)) {
             return TtsVoices.PACKS.get(0).get("voices") instanceof List<?> list
                     ? list.stream().map(v -> (String) ((Map<?, ?>) v).get("key")).toList()
                     : List.of("default");
         }
-        if ("all".equalsIgnoreCase(mode)) {
+        if ("dialects".equalsIgnoreCase(trimmed)) {
+            return TtsVoices.dialectKeys();
+        }
+        if ("all".equalsIgnoreCase(trimmed)) {
             return TtsVoices.allKeys();
         }
-        // 显式音色 key：校验合法性，防止注入到进程调用参数
-        boolean valid = TtsVoices.allKeys().contains(mode);
-        if (!valid) {
+        // 支持单个或逗号分隔多个显式音色 key（如 edge:dongbei,edge:cantonese），逐一校验白名单防止注入
+        List<String> all = TtsVoices.allKeys();
+        List<String> picked = new ArrayList<>();
+        for (String raw : trimmed.split(",")) {
+            String key = raw.trim();
+            if (key.isEmpty()) {
+                continue;
+            }
+            if (!all.contains(key)) {
+                throw new IllegalArgumentException("无效的音色: " + key);
+            }
+            if (!picked.contains(key)) {
+                picked.add(key);
+            }
+        }
+        if (picked.isEmpty()) {
             throw new IllegalArgumentException("无效的音色: " + mode);
         }
-        return List.of(mode);
+        return picked;
     }
 
     /** 收集老人端全部可朗读文本，条目 = 标签(展示用) -> 文本(与前端拼接完全一致) */
@@ -238,17 +255,7 @@ public class TtsPrewarmService {
                     (c.getTitle() == null ? "" : c.getTitle().trim()) + "。" + intro);
         }
 
-        // 2. 政务政策：GovCenter 弹窗 title + content
-        List<GovPolicy> policies = govPolicyMapper.selectList(
-                new QueryWrapper<GovPolicy>().eq("status", 1).orderByDesc("publish_time"));
-        for (GovPolicy p : policies) {
-            String content = (p.getContent() == null || p.getContent().isBlank())
-                    ? "暂无政策正文" : p.getContent().trim();
-            addItem(unique, "政策《" + p.getTitle() + "》",
-                    (p.getTitle() == null ? "" : p.getTitle().trim()) + "。" + content);
-        }
-
-        // 3. 用户消息通知：Messages 页 title + content
+        // 2. 用户消息通知：Messages 页 title + content
         List<UserMessage> messages = userMessageMapper.selectList(
                 new QueryWrapper<UserMessage>().orderByDesc("id"));
         for (UserMessage m : messages) {
@@ -319,50 +326,67 @@ public class TtsPrewarmService {
     }
 
     /**
-     * 串行合成：同一文本对"音色×语速"各版本逐个生成；单条失败不影响后续。
-     * 按播放器请求预生成慢/标准/快三档（0.8/1.0/1.3）；
-     * direct 模式会复用同音色文件，HTTP 模式按实际发送的参数区分缓存。
-     * 全程走 TtsService（与老人播放同一路径），自动应用后台配置的默认参数，保证缓存 key 一致。
+     * 预热执行：
+     * - 本地 ChatTTS 音色严格串行（避免并发推理压垮本地服务/显存）；
+     * - 在线 edge-tts 音色仅预热标准语速（1.0x）并启用 3 路并发提速；
+     * - 单条失败不影响后续；已缓存条目通过 exists() 自动跳过。
      */
     private void run(List<Map.Entry<String, String>> items, List<String> voices) {
         try {
+            List<String> localVoices = voices.stream().filter(v -> !isEdgeVoice(v)).toList();
+            List<String> edgeVoices = voices.stream().filter(TtsPrewarmService::isEdgeVoice).toList();
+
+            // 1. 本地音色：严格串行
             for (Map.Entry<String, String> item : items) {
-                for (String voice : voices) {
+                for (String voice : localVoices) {
                     for (Double speed : speedVariants(voice)) {
-                        if (!running) {
+                        if (!running || Thread.currentThread().isInterrupted()) {
                             return;
                         }
-                        String sp = speedLabel(speed);
-                        currentLabel = item.getValue() + "（" + voice + (sp.isEmpty() ? "" : "·" + sp) + "）";
-                        try {
-                            List<String> segments = TtsSegments.split(item.getKey());
-                            boolean allCached = true;
-                            for (String segment : segments) {
-                                if (Thread.currentThread().isInterrupted()) return;
-                                if (ttsService.exists(segment, speed, voice, null, null, null)) {
-                                    continue; // 已缓存，跳过合成
-                                }
-                                allCached = false;
-                                ttsService.generate(segment, speed, voice, null, null, null);
-                            }
-                            if (allCached) {
-                                skipped.incrementAndGet();
-                            }
-                        } catch (Exception e) {
-                            failed.incrementAndGet();
-                            String err = item.getValue() + " [" + voice
-                                    + (sp.isEmpty() ? "" : "·" + sp) + "] " + e.getMessage();
-                            log.warn("TTS 预热失败：{}", err);
-                            errors.add(err);
-                            if (errors.size() > MAX_ERRORS) {
-                                errors.remove(0);
-                            }
-                        } finally {
-                            done.incrementAndGet();
-                        }
+                        prewarmOne(item, voice, speed);
                     }
                 }
             }
+
+            // 2. 在线 edge-tts 音色：3 路并发（仅标准语速）
+            if (!edgeVoices.isEmpty() && running && !Thread.currentThread().isInterrupted()) {
+                ExecutorService edgePool = Executors.newFixedThreadPool(EDGE_PREWARM_CONCURRENCY, r -> {
+                    Thread t = new Thread(r, "tts-prewarm-edge");
+                    t.setDaemon(true);
+                    return t;
+                });
+                try {
+                    List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+                    for (String voice : edgeVoices) {
+                        for (Map.Entry<String, String> item : items) {
+                            for (Double speed : speedVariants(voice)) {
+                                futures.add(edgePool.submit(() -> {
+                                    if (!running || Thread.currentThread().isInterrupted()) {
+                                        return;
+                                    }
+                                    prewarmOne(item, voice, speed);
+                                }));
+                            }
+                        }
+                    }
+                    for (java.util.concurrent.Future<?> f : futures) {
+                        if (!running || Thread.currentThread().isInterrupted()) {
+                            break;
+                        }
+                        try {
+                            f.get();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        } catch (Exception ignore) {
+                            // 单条异常已在 prewarmOne 内部记录
+                        }
+                    }
+                } finally {
+                    edgePool.shutdownNow();
+                }
+            }
+
             log.info("TTS 预热完成：已处理 {}（跳过缓存 {}，新生成 {}），失败 {}，共 {}",
                     done.get(), skipped.get(), done.get() - skipped.get() - failed.get(),
                     failed.get(), total.get());
@@ -379,9 +403,54 @@ public class TtsPrewarmService {
         }
     }
 
-    /** 与播放器请求保持一致；本地模式自动复用相同音频。 */
+    private void prewarmOne(Map.Entry<String, String> item, String voice, Double speed) {
+        String sp = speedLabel(speed);
+        currentLabel = item.getValue() + "（" + voice + (sp.isEmpty() ? "" : "·" + sp) + "）";
+        try {
+            List<String> segments = TtsSegments.split(item.getKey());
+            boolean allCached = true;
+            for (String segment : segments) {
+                if (!running || Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+                if (ttsService.exists(segment, speed, voice, null, null, null)) {
+                    continue; // 已缓存，跳过合成
+                }
+                allCached = false;
+                ttsService.generate(segment, speed, voice, null, null, null);
+            }
+            if (allCached) {
+                skipped.incrementAndGet();
+            }
+        } catch (Exception e) {
+            failed.incrementAndGet();
+            String err = item.getValue() + " [" + voice
+                    + (sp.isEmpty() ? "" : "·" + sp) + "] " + e.getMessage();
+            log.warn("TTS 预热失败：{}", err);
+            synchronized (errors) {
+                errors.add(err);
+                if (errors.size() > MAX_ERRORS) {
+                    errors.remove(0);
+                }
+            }
+        } finally {
+            done.incrementAndGet();
+        }
+    }
+
+    private static boolean isEdgeVoice(String voice) {
+        return voice != null && voice.startsWith("edge:");
+    }
+
+    /**
+     * 预热语速档位：
+     * - 在线 edge-tts 音色仅预热标准语速（1.0x），慢/快速在用户切换时按需生成并缓存，大幅缩短预热耗时；
+     * - 本地音色保留三档（direct 模式三档复用同一 wav 缓存，HTTP 模式按参数区分缓存）。
+     */
     private static List<Double> speedVariants(String voice) {
-        // HTTP 请求包含 speed，三个版本均预生成以匹配播放器请求。
+        if (isEdgeVoice(voice)) {
+            return List.of(1.0);
+        }
         return List.of(0.8, 1.0, 1.3);
     }
 

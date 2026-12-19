@@ -23,20 +23,12 @@ public final class TtsVoices {
                     voice("stable", "稳定音色"))),
             Map.of("name", "普通话·在线（女声）", "voices", List.of(
                     voice("edge:xx-female", "晓晓·女声（温暖）"),
-                    voice("edge:xy-female", "晓伊·女声（活泼）"),
-                    voice("edge:xc-female", "晓辰·女声（温柔）"),
-                    voice("edge:xh-female", "晓涵·女声（大气）"),
-                    voice("edge:xq-female", "晓秋·女声（亲切）"),
-                    voice("edge:xr-female", "晓睿·女声（灵动）"),
-                    voice("edge:xm-female", "晓梦·女声（梦幻）"))),
+                    voice("edge:xy-female", "晓伊·女声（活泼）"))),
             Map.of("name", "普通话·在线（男声）", "voices", List.of(
                     voice("edge:yj-male", "云健·男声（激昂）"),
                     voice("edge:yx-male", "云希·男声（阳光）"),
                     voice("edge:yxiao-male", "云夏·男声（可爱）"),
-                    voice("edge:yy-male", "云扬·男声（专业）"),
-                    voice("edge:yf-male", "云枫·男声（沉稳）"),
-                    voice("edge:yz-male", "云泽·男声（浑厚）"),
-                    voice("edge:yh-male", "云皓·男声（明朗）"))),
+                    voice("edge:yy-male", "云扬·男声（专业）"))),
             Map.of("name", "方言·东北/陕西", "voices", List.of(
                     voice("edge:dongbei", "东北话·女声"),
                     voice("edge:shaanxi", "陕西话·女声"))),
@@ -58,6 +50,18 @@ public final class TtsVoices {
     /** 全部音色 key（课程语音预生成用） */
     public static List<String> allKeys() {
         return PACKS.stream()
+                .flatMap(p -> ((List<Map<String, Object>>) p.get("voices")).stream())
+                .map(v -> (String) v.get("key"))
+                .toList();
+    }
+
+    /** 全部方言音色 key（东北/陕西/粤语/台湾话） */
+    public static List<String> dialectKeys() {
+        return PACKS.stream()
+                .filter(p -> {
+                    String name = String.valueOf(p.get("name"));
+                    return name.contains("方言") || name.contains("粤语") || name.contains("台湾");
+                })
                 .flatMap(p -> ((List<Map<String, Object>>) p.get("voices")).stream())
                 .map(v -> (String) v.get("key"))
                 .toList();

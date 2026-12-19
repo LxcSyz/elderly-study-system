@@ -51,6 +51,13 @@
       <h3 class="section-title">⚙️ 设置</h3>
       <van-cell title="🔠 显示设置" label="字体大小、高对比度、常住地区、修改密码" is-link to="/display" />
       <van-cell :title="`🔊 语音包（当前：${currentVoiceName}）`" is-link @click="openVoices" />
+      <van-cell
+        v-if="isNativePlatform"
+        title="🌐 服务器地址"
+        :label="currentOrigin"
+        is-link
+        @click="showServerConfig = true"
+      />
     </div>
 
     <!-- 退出登录 -->
@@ -124,6 +131,12 @@
       />
     </van-popup>
 
+    <ServerConfigPopup
+      v-if="isNativePlatform"
+      v-model:show="showServerConfig"
+      @updated="onServerUpdated"
+    />
+
     <div class="tabbar-holder"></div>
 
     <van-tabbar route>
@@ -141,17 +154,25 @@ import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { areaList } from '@vant/area-data'
 import { logoutApi } from '../api/auth'
-import { updateProfile } from '../api/profile'
+import { getProfile, updateProfile } from '../api/profile'
 import { uploadFile } from '../api/upload'
 import { getStudyRecords } from '../api/study'
 import { getTtsVoices, ttsGenerate, updateTtsVoice } from '../api/tts'
 import { getPointSummary } from '../api/point'
 import { getMessageSummary } from '../api/message'
 import { useUserStore } from '../store/user'
-import { mediaUrl } from '../utils/api-base'
+import { getApiOrigin, isNativePlatform, mediaUrl } from '../utils/api-base'
+import ServerConfigPopup from '../components/ServerConfigPopup.vue'
 
 const router = useRouter()
 const store = useUserStore()
+const showServerConfig = ref(false)
+const currentOrigin = ref(getApiOrigin())
+
+const onServerUpdated = (origin: string) => {
+  currentOrigin.value = origin
+  loadMineData()
+}
 
 const records = ref([])
 const loaded = ref(false)
@@ -253,8 +274,22 @@ const saveInfo = async () => {
   }
 }
 
+const syncVoiceState = async () => {
+  const [profileRes, voiceRes] = await Promise.allSettled([
+    getProfile({ silent: true }),
+    voicePacks.value.length ? Promise.resolve(null) : getTtsVoices()
+  ])
+  if (profileRes.status === 'fulfilled' && profileRes.value?.data) {
+    store.setUserInfo({ ...(store.userInfo || {}), ...profileRes.value.data })
+  }
+  if (voiceRes.status === 'fulfilled' && voiceRes.value?.data?.packs) {
+    voicePacks.value = voiceRes.value.data.packs
+  }
+}
+
 const openVoices = () => {
   showVoices.value = true
+  syncVoiceState()
 }
 
 /** 选择音色并保存到个人资料（全局生效，任何登录用户可改自己的音色） */
@@ -268,14 +303,21 @@ const chooseVoice = async (v) => {
   }
 }
 
-/** 试听音色：优先播放预存的静态音频（点击即播，无需等待生成）；没有预存时才在线生成 */
+/** 试听音色：优先播放预存的静态音频（点击即播，无需等待生成）；静态音频不可用时自动降级在线生成 */
 const previewVoice = async (v) => {
   try {
     previewing.value = v.key
     if (v.preview) {
-      previewAudio.src = mediaUrl(v.preview)
-      await previewAudio.play()
-      return
+      try {
+        previewAudio.pause()
+        previewAudio.currentTime = 0
+        previewAudio.src = mediaUrl(v.preview)
+        previewAudio.load()
+        await previewAudio.play()
+        return
+      } catch (e) {
+        // 静态预置试听文件缺失或加载失败时，自动降级调用实时生成
+      }
     }
     const res = await ttsGenerate({
       text: '欢迎使用老年数字素养学习系统，祝您学习愉快！',
@@ -283,6 +325,7 @@ const previewVoice = async (v) => {
     })
     const url = res.data && res.data.url ? res.data.url : res.data
     if (typeof url === 'string' && url) {
+      previewAudio.pause()
       previewAudio.src = mediaUrl(url)
       await previewAudio.play()
     }
@@ -308,12 +351,13 @@ const onLogout = async () => {
   router.replace('/login')
 }
 
-onMounted(async () => {
-  const [recRes, pointRes, msgRes, voiceRes] = await Promise.allSettled([
+const loadMineData = async () => {
+  const [recRes, pointRes, msgRes, voiceRes, profileRes] = await Promise.allSettled([
     getStudyRecords({ page: 1, pageSize: 50 }),
     getPointSummary(),
     getMessageSummary(),
-    getTtsVoices()
+    getTtsVoices(),
+    getProfile({ silent: true })
   ])
   if (recRes.status === 'fulfilled') {
     const data = recRes.value.data || {}
@@ -329,6 +373,13 @@ onMounted(async () => {
   if (voiceRes.status === 'fulfilled') {
     voicePacks.value = (voiceRes.value.data && voiceRes.value.data.packs) || []
   }
+  if (profileRes.status === 'fulfilled' && profileRes.value?.data) {
+    store.setUserInfo({ ...(store.userInfo || {}), ...profileRes.value.data })
+  }
+}
+
+onMounted(() => {
+  loadMineData()
 })
 
 onBeforeUnmount(() => {

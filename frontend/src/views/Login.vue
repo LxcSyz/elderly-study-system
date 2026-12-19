@@ -47,7 +47,26 @@
       </div>
 
       <div class="login-help">首次使用？注册账号后即可开始学习。</div>
+
+      <div v-if="isNativePlatform" class="login-server-entry">
+        <van-button
+          round
+          size="small"
+          plain
+          icon="setting-o"
+          native-type="button"
+          @click="showServerConfig = true"
+        >
+          服务器地址：{{ currentOrigin }}
+        </van-button>
+      </div>
     </van-form>
+
+    <ServerConfigPopup
+      v-if="isNativePlatform"
+      v-model:show="showServerConfig"
+      @updated="onServerUpdated"
+    />
   </div>
 </template>
 
@@ -58,11 +77,19 @@ import { showToast } from 'vant'
 import { loginApi } from '../api/auth'
 import { useUserStore } from '../store/user'
 import { isManagementRole, managementHome } from '../utils/adminAccess'
+import { getApiOrigin, isNativePlatform } from '../utils/api-base'
+import ServerConfigPopup from '../components/ServerConfigPopup.vue'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '' })
 const showPassword = ref(false)
 const submitting = ref(false)
+const showServerConfig = ref(false)
+const currentOrigin = ref(getApiOrigin())
+
+const onServerUpdated = (origin: string) => {
+  currentOrigin.value = origin
+}
 
 // 规格书指定：登录提交逻辑
 const onSubmit = async () => {
@@ -83,3 +110,10 @@ const onSubmit = async () => {
   }
 }
 </script>
+
+<style scoped>
+.login-server-entry {
+  margin-top: 14px;
+  text-align: center;
+}
+</style>

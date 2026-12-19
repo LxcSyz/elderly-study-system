@@ -7,13 +7,14 @@
     <div class="prewarm-card">
       <div class="prewarm-title">🚀 老人端语音一键预热</div>
       <p class="prewarm-desc">
-        提前合成老人界面所有“听全文”内容：全部课程正文与简介、政务政策、消息通知、陪伴话术、积分奖品。
-        按所选音色预生成<b>慢速 / 标准 / 快速</b>三档的分段音频。预热成功且参数一致时可直接使用缓存；发布新课程或修改音色参数后请重新预热。
+        提前合成老人界面所有“听全文”内容：全部课程正文与简介、消息通知、陪伴话术、积分奖品。
+        本地音色自动复用缓存；在线音色/方言<b>仅预热标准语速（1.0x）并启用 3 路并发</b>提速（慢速/快速按需生成）。已缓存条目会自动跳过。
       </p>
       <van-radio-group v-model="voiceMode" direction="horizontal" :disabled="progress.running" class="prewarm-modes">
         <van-radio name="default">系统默认音色（推荐）</van-radio>
         <van-radio name="local">全部本地音色（6 种）</van-radio>
-        <van-radio name="all">全部音色（在线含三档语速，耗时长）</van-radio>
+        <van-radio name="dialects">常用方言（8 种，3 路并发）</van-radio>
+        <van-radio name="all">全部音色（20 种）</van-radio>
       </van-radio-group>
       <div class="prewarm-actions">
         <van-button
@@ -136,10 +137,12 @@ const refreshProgress = async () => {
 
 const startPrewarm = async () => {
   const tip = voiceMode.value === 'all'
-    ? '将合成 6 种本地音色 + 22 种在线音色（在线音色各含慢速/标准/快速三档，共 72 个版本/条文本），需联网，可能需要数小时。确定开始？'
-    : voiceMode.value === 'local'
-      ? '将按 6 种本地普通话音色合成全部内容（离线生成，每音色一版），本地推理较慢，请耐心等待。确定开始？'
-      : '将按系统默认音色提前合成老人端全部朗读内容。确定开始？'
+    ? '将合成 6 种本地音色 + 14 种在线音色（在线音色仅预热标准语速并启用 3 路并发），需联网，耗时较长。确定开始？'
+    : voiceMode.value === 'dialects'
+      ? '将按东北/陕西/粤语/台湾共 8 种方言预热标准语速（1.0x，3 路并发提速），已缓存条目自动跳过。确定开始？'
+      : voiceMode.value === 'local'
+        ? '将按 6 种本地普通话音色合成全部内容（离线生成，每音色一版），已缓存条目自动跳过。确定开始？'
+        : '将按系统默认音色提前合成老人端全部朗读内容。确定开始？'
   try {
     await showConfirmDialog({ title: '开始语音预热', message: tip })
   } catch { return }

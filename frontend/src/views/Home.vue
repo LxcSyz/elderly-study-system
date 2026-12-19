@@ -15,7 +15,7 @@
       </van-swipe-item>
     </van-swipe>
 
-    <!-- 系统/政务公告滚动条（点击查看消息中心） -->
+    <!-- 系统公告滚动条（点击查看消息中心） -->
     <van-notice-bar
       v-if="notice"
       class="home-notice"
@@ -105,7 +105,7 @@ const store = useUserStore()
 const nickname = computed(() => store.userInfo?.nickname || store.userInfo?.username || '老友')
 
 const banners = [
-  { title: '学手机，会生活', sub: '政务办事、就医挂号一学就会', bg: 'linear-gradient(135deg, #16a34a 0%, #4ade80 100%)' },
+  { title: '学手机，会生活', sub: '手机操作、就医挂号一学就会', bg: 'linear-gradient(135deg, #16a34a 0%, #4ade80 100%)' },
   { title: '反诈防骗，守好钱袋', sub: '擦亮眼睛，不听不信不转账', bg: 'linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%)' },
   { title: '便民生活，乐享晚年', sub: '看视频、听语音，学习更轻松', bg: 'linear-gradient(135deg, #65a30d 0%, #a3e635 100%)' }
 ]

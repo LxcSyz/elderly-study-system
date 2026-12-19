@@ -56,19 +56,11 @@ public class ChatTtsUtil {
             // 普通话·在线（女声）
             Map.entry("edge:xx-female", "zh-CN-XiaoxiaoNeural"),
             Map.entry("edge:xy-female", "zh-CN-XiaoyiNeural"),
-            Map.entry("edge:xc-female", "zh-CN-XiaochenNeural"),
-            Map.entry("edge:xh-female", "zh-CN-XiaohanNeural"),
-            Map.entry("edge:xq-female", "zh-CN-XiaoqiuNeural"),
-            Map.entry("edge:xr-female", "zh-CN-XiaoruiNeural"),
-            Map.entry("edge:xm-female", "zh-CN-XiaomengNeural"),
             // 普通话·在线（男声）
             Map.entry("edge:yj-male", "zh-CN-YunjianNeural"),
             Map.entry("edge:yx-male", "zh-CN-YunxiNeural"),
             Map.entry("edge:yxiao-male", "zh-CN-YunxiaNeural"),
             Map.entry("edge:yy-male", "zh-CN-YunyangNeural"),
-            Map.entry("edge:yf-male", "zh-CN-YunfengNeural"),
-            Map.entry("edge:yz-male", "zh-CN-YunzeNeural"),
-            Map.entry("edge:yh-male", "zh-CN-YunhaoNeural"),
             // 粤语
             Map.entry("edge:cantonese", "zh-HK-HiuGaaiNeural"),
             Map.entry("edge:cantonese-female2", "zh-HK-HiuMaanNeural"),
@@ -232,52 +224,96 @@ public class ChatTtsUtil {
                     "--text", text,
                     "--write-media", tmp.toAbsolutePath().toString()));
             // 注意：负值参数（如 -15%、-10Hz）必须用等号写法，空格写法会被 argparse 误判为选项（exit 2）
-            if (rate != null && !rate.isBlank()) {
-                cmd.add("--rate=" + rate);
+            // 同时自动容错 bare number（如后台误填 "20" 自动规范为 "+20%"），避免 edge-tts 校验失败
+            String normRate = normalizeEdgePercent(rate);
+            String normVolume = normalizeEdgePercent(volume);
+            String normPitch = normalizeEdgePitch(pitch);
+            if (normRate != null) {
+                cmd.add("--rate=" + normRate);
             }
-            if (volume != null && !volume.isBlank()) {
-                cmd.add("--volume=" + volume);
+            if (normVolume != null) {
+                cmd.add("--volume=" + normVolume);
             }
-            if (pitch != null && !pitch.isBlank()) {
-                cmd.add("--pitch=" + pitch);
+            if (normPitch != null) {
+                cmd.add("--pitch=" + normPitch);
             }
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
-            Process process = pb.start();
-            // 并行读输出，防止管道写满阻塞子进程
-            java.io.BufferedReader reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(process.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
-            java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
-            java.util.concurrent.Future<String> outputFuture = executor.submit(() -> {
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line).append("\n");
-                }
-                return sb.toString();
-            });
-            executor.shutdown();
 
-            boolean finished = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
-            if (!finished) {
-                process.destroyForcibly();
-                throw new BizException("方言语音生成超时，请检查网络");
+            final int maxAttempts = 3;
+            BizException lastError = null;
+            for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                Files.deleteIfExists(tmp);
+                Process process = pb.start();
+                // 并行读输出，防止管道写满阻塞子进程
+                java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(process.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+                java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+                java.util.concurrent.Future<String> outputFuture = executor.submit(() -> {
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        sb.append(line).append("\n");
+                    }
+                    return sb.toString();
+                });
+                executor.shutdown();
+
+                boolean finished = process.waitFor(45, java.util.concurrent.TimeUnit.SECONDS);
+                if (!finished) {
+                    process.destroyForcibly();
+                    log.warn("edge-tts 第 {}/{} 次尝试超时({})", attempt, maxAttempts, voice);
+                    lastError = new BizException("方言语音生成超时，请检查网络");
+                } else {
+                    String output = outputFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    int code = process.exitValue();
+                    if (code == 0 && Files.exists(tmp) && Files.size(tmp) > 0) {
+                        Files.move(tmp, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        log.info("TTS 方言生成完成: {} ({}KB, attempt={})", filename, Files.size(out) / 1024, attempt);
+                        return "/uploads/tts/" + filename;
+                    }
+                    log.warn("edge-tts 第 {}/{} 次生成失败(code={}): {}", attempt, maxAttempts, code, output.trim());
+                    lastError = new BizException("方言语音生成失败，请检查网络");
+                }
+                if (attempt < maxAttempts) {
+                    Thread.sleep(1000L * attempt);
+                }
             }
-            String output = outputFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            int code = process.exitValue();
-            if (code != 0 || !Files.exists(tmp) || Files.size(tmp) == 0) {
-                log.warn("edge-tts 生成失败(code={}): {}", code, output.trim());
-                throw new BizException("方言语音生成失败，请检查网络");
-            }
-            Files.move(tmp, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            log.info("TTS 方言生成完成: {} ({}KB)", filename, Files.size(out) / 1024);
-            return "/uploads/tts/" + filename;
+            Files.deleteIfExists(tmp);
+            throw lastError != null ? lastError : new BizException("方言语音生成失败，请检查网络");
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
             log.warn("edge-tts 调用异常: {}", e.getMessage());
             throw new BizException("方言语音服务不可用（需联网）");
         }
+    }
+
+    /** 规范化 edge-tts 百分比参数（如 "20" -> "+20%"，"-15" -> "-15%"，非法值返回 null） */
+    static String normalizeEdgePercent(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.matches("^[+-]?\\d+$")) {
+            return (s.startsWith("+") || s.startsWith("-") ? s : "+" + s) + "%";
+        }
+        if (s.matches("^\\d+%$")) {
+            return "+" + s;
+        }
+        return s.matches("^[+-]\\d+%$") ? s : null;
+    }
+
+    /** 规范化 edge-tts 音调参数（如 "+10Hz" / "-5Hz"，非法值返回 null） */
+    static String normalizeEdgePitch(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.matches("^[+-]?\\d+$")) {
+            return (s.startsWith("+") || s.startsWith("-") ? s : "+" + s) + "Hz";
+        }
+        return s.matches("^[+-]\\d+Hz$") ? s : null;
     }
 
     /**

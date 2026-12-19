@@ -26,7 +26,7 @@
         <van-tag v-if="categoryName" type="warning" size="medium">{{ categoryName }}</van-tag>
       </div>
       <div class="detail-read">
-        <TtsPlayer v-if="course.title" :text="listenText" />
+        <TtsPlayer v-if="course.title" :text="listenText" label="听简介" />
         <span>点按可朗读课程简介</span>
       </div>
     </div>
@@ -40,7 +40,7 @@
       <p>{{ progress >= 100 ? '您已完成本课程，随时可以再复习一次。' : '您上次学到这里，继续学习吧。' }}</p>
     </div>
 
-    <div class="detail-section course-intro" v-if="course.intro">
+    <div class="detail-section detail-intro" v-if="course.intro">
       <h3>课程简介</h3>
       <p>{{ course.intro }}</p>
     </div>
@@ -77,6 +77,7 @@ import { showToast } from 'vant'
 import { getCourseDetail } from '../api/course'
 import { getCategoryList } from '../api/category'
 import { addFavorite, removeFavorite } from '../api/favorite'
+import { mediaUrl } from '../utils/api-base'
 import TtsPlayer from '../components/TtsPlayer.vue'
 
 const route = useRoute()
@@ -110,7 +111,7 @@ const toggleFavorite = async () => {
 
 const coverStyle = computed(() =>
   course.value.cover
-    ? { backgroundImage: `url(${course.value.cover})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    ? { backgroundImage: `url(${mediaUrl(course.value.cover)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : {}
 )
 
@@ -121,15 +122,10 @@ const categoryName = computed(() => {
   return c ? c.categoryName || c.name : ''
 })
 
-const contentSummary = computed(() => (course.value.content || '')
-  .replace(/<[^>]+>/g, ' ')
-  .replace(/\s+/g, ' ')
-  .trim()
-  .slice(0, 110))
-
 const listenText = computed(() => {
-  const summary = contentSummary.value
-  return `${course.value.title || ''}。${course.value.intro || ''}${summary ? `。本节内容：${summary}` : ''}`
+  const title = (course.value.title || '').trim().replace(/[。！？]+$/, '')
+  const intro = (course.value.intro || '').trim().replace(/[。！？]+$/, '')
+  return [title, intro].filter(Boolean).join('。')
 })
 
 onMounted(async () => {
@@ -167,7 +163,7 @@ onMounted(async () => {
 .detail-cover { position: relative; overflow: hidden; }
 .cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 42%, rgba(46, 28, 14, .55)); }
 .cover-caption { position: absolute; bottom: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; color: #fff; font-size: 15px; font-weight: 600; }
-.detail-read { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: #8a5a20; font-size: 14px; }
+.detail-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; color: #8a5a20; font-size: 14px; }
 .detail-section { margin: 12px 16px 0; padding: 16px; background: #fff; border-radius: 12px; }
 .detail-section h3 { margin: 0 0 10px; font-size: 18px; color: #1a1a1a; }
 .detail-section p { margin: 10px 0 0; color: #555; line-height: 1.7; font-size: 16px; }

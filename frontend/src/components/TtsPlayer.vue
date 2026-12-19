@@ -40,6 +40,7 @@ import { mediaUrl } from '../utils/api-base'
 
 const props = defineProps({
   text: { type: String, default: '' },
+  label: { type: String, default: '听全文' },
   autoPlay: { type: Boolean, default: false },
   prefetch: { type: Boolean, default: true }
 })
@@ -69,7 +70,7 @@ const mainLabel = computed(() => {
   if (needClick.value) return '▶ 点击播放语音'
   if (playing.value) return '⏸ 暂停'
   if (paused.value) return '▶ 继续播放'
-  return '🔊 听全文'
+  return `🔊 ${props.label}`
 })
 
 const stopAll = () => {
@@ -144,12 +145,17 @@ const loadSegment = async (id) => {
   try {
     const url = await queue.get(index)
     if (id !== session) return
-    audioUrl.value = mediaUrl(url)
+    const nextUrl = mediaUrl(url)
+    const changed = audioUrl.value !== nextUrl
+    audioUrl.value = nextUrl
     generating.value = false
     await nextTick()
     if (id !== session) return
-    // edge 的速率由服务端生成；ChatTTS 由播放器变速，避免重复变速。
-    if (audioRef.value) audioRef.value.playbackRate = voiceKey.value.startsWith('edge:') ? 1 : speed.value
+    if (audioRef.value) {
+      if (changed) audioRef.value.load?.()
+      // edge 的速率由服务端生成；ChatTTS 由播放器变速，避免重复变速。
+      audioRef.value.playbackRate = voiceKey.value.startsWith('edge:') ? 1 : speed.value
+    }
     if (wantsPlay) await playNow()
   } catch {
     if (id !== session) return

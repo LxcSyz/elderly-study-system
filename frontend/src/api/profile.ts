@@ -2,8 +2,8 @@ import request from '../utils/request'
 import type { ApiResult, ChangePasswordParams, ProfileUpdateParams, UserInfo } from './types'
 
 // 我的资料
-export function getProfile(): Promise<ApiResult<UserInfo>> {
-  return request.get<any, ApiResult<UserInfo>>('/profile')
+export function getProfile(config?: { silent?: boolean }): Promise<ApiResult<UserInfo>> {
+  return request.get<any, ApiResult<UserInfo>>('/profile', config)
 }
 
 // 更新资料（昵称/手机/头像/常住地区/字号/高对比度/加粗/行距/音色）

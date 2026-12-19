@@ -1,11 +1,10 @@
 <template>
   <div class="admin-page">
-    <h3 class="page-title">👥 用户管理</h3>
-
-    <van-search v-model="keyword" placeholder="搜索账号或昵称" @search="refresh" @clear="refresh" />
-
-    <div class="add-btn">
-      <van-button type="primary" block size="large" icon="plus" @click="openAdd">新增用户</van-button>
+    <div class="admin-toolbar">
+      <van-search v-model="keyword" placeholder="搜索账号或昵称" @search="refresh" @clear="refresh" />
+      <div class="toolbar-actions">
+        <van-button type="primary" size="small" icon="plus" @click="openAdd">新增用户</van-button>
+      </div>
     </div>
 
     <!-- 用户卡片列表（分页） -->

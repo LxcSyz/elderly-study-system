@@ -290,46 +290,6 @@ export interface AnnouncementItem {
   updateTime?: string
 }
 
-// ============ 政务服务 ============
-
-/** 办事入口 GovServiceEntity */
-export interface GovServiceItem {
-  id: number
-  name: string
-  icon?: string
-  serviceUrl?: string
-  /** GLOBAL 全国 / LOCAL 本地 */
-  scope?: string
-  province?: string
-  city?: string
-  sort?: number
-  status?: number
-  createTime?: string
-}
-
-/** 政务政策 GovPolicy */
-export interface GovPolicyItem {
-  id: number
-  title: string
-  content: string
-  source?: string
-  policyLevel?: string
-  province?: string
-  city?: string
-  govUrl?: string
-  publishTime?: string
-  status?: number
-  createTime?: string
-  updateTime?: string
-}
-
-/** 政务首页聚合 */
-export interface GovHome {
-  services?: GovServiceItem[]
-  policies?: GovPolicyItem[]
-  [key: string]: unknown
-}
-
 // ============ 问答 / 陪伴 ============
 
 /** 审核问答库 FaqQa */

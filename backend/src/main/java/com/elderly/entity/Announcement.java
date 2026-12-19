@@ -23,7 +23,7 @@ public class Announcement {
 
     private String content;
 
-    /** SYSTEM系统公告 GOV政务消息 */
+    /** SYSTEM系统公告 */
     private String annType;
 
     /** 1发布 0下架 */

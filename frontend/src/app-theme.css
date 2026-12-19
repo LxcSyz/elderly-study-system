@@ -3,7 +3,7 @@
   --app-bg: #f4f8f5;
   --app-surface: #fff;
   /* 顶部安全区高度：适配手机刘海/挖孔前置相机，取系统安全区与最小留白的较大值 */
-  --app-safe-top: max(env(safe-area-inset-top, 0px), 24px);
+  --app-safe-top: max(env(safe-area-inset-top, 0px), 34px);
   --app-ink: #203c2c;
   --app-muted: #5d7063;
   --app-border: #e3ece6;
@@ -36,8 +36,19 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
   min-height: 100dvh;
   background: var(--app-bg);
 }
-/* 用户端所有页面顶部预留安全区空白，避免顶栏被刘海/挖孔屏前置相机遮挡 */
-#app :is(.home-page, .course-list-page, .course-detail-page, .study-page, .mine-page, .points-page, .prizes-page, .fav-page, .gov-page, .msg-page, .display-page, .companion-page, .brief-page, .reminder-page, .warm-chat-page) {
+/* 手机端顶部固定空白块：覆盖前置摄像头/状态栏区域，滑动时内容不会滑入摄像头下方被遮挡 */
+.app-safe-top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-safe-top);
+  background: var(--app-surface);
+  z-index: 1500;
+  pointer-events: none;
+}
+/* 用户端所有页面顶部预留安全区空白，避免顶栏被固定空白块与前置相机遮挡 */
+#app :is(.home-page, .course-list-page, .course-detail-page, .study-page, .mine-page, .points-page, .prizes-page, .fav-page, .gov-page, .msg-page, .display-page, .companion-page, .brief-page, .reminder-page, .warm-chat-page, .chat-page, .login-page, .register-page) {
   box-sizing: border-box;
   padding-top: var(--app-safe-top);
 }
@@ -103,7 +114,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 #app .course-video { height: auto; aspect-ratio: 16 / 9; }
 #app .study-header { padding: 20px 16px 16px; }
 #app .video-wrap, #app .content-wrap { border-radius: 18px; }
-#app .content-wrap { box-sizing: border-box; height: auto; max-height: 65dvh; padding: 20px; }
+#app .content-wrap { box-sizing: border-box; height: auto; max-height: none; overflow: visible; padding: 20px; }
 #app .reader-tools, #app .tts-row { flex-wrap: wrap; }
 
 /* Personal services, messages, rewards and weekly report */
@@ -200,15 +211,50 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
 .admin-mobile-menu nav button { border: 0; background: transparent; border-radius: 12px; min-height: 50px; text-align: left; padding: 12px; color: #45566d; font: inherit; }
 .admin-mobile-menu nav button.selected { background: #e5edff; color: #1d4ed8; font-weight: 700; }
 #app .admin-content { min-width: 0; }
-#app .admin-sidebar { top: 56px; height: calc(100dvh - 56px); }
-#app .admin-body { min-height: calc(100dvh - 56px); }
-#app .admin-page { max-width: 1440px; margin: 0 auto; }
-#app .admin-page .page-title { line-height: 1.5; margin-bottom: 20px; }
-#app .admin-layout :is(.user-card, .admin-course-card, .cat-item, .config-section, .prewarm-card) { border-radius: 18px; border: 1px solid #e4eaf2; box-shadow: 0 4px 18px rgb(30 48 75 / 4%); }
+#app .admin-sidebar { top: 58px; height: calc(100dvh - 58px); }
+#app .admin-body { min-height: calc(100dvh - 58px); }
+#app .admin-page { max-width: 1280px; margin: 0 auto; }
+#app .admin-page .page-title { line-height: 1.4; margin-bottom: 18px; }
+#app .admin-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  padding: 14px 16px; margin-bottom: 18px;
+  background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
+}
+#app .admin-toolbar .van-search { flex: 1; min-width: 220px; padding: 0; }
+#app .admin-toolbar .toolbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#app .admin-layout :is(.user-card, .admin-course-card, .cat-item, .config-section, .prewarm-card) { border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgb(15 23 42 / 4%); }
 #app .admin-layout :is(.course-line, .user-line, .cat-row, .filter-bar, .analysis-actions, .upload-bar) { gap: 12px; flex-wrap: wrap; }
 #app .admin-layout :is(.c-title, .u-name, .c-line, .u-line, .cfg-key) { overflow-wrap: anywhere; min-width: 0; }
 #app .admin-layout :is(.table-wrap, .task-table-wrap) { max-width: 100%; overflow-x: auto; border-radius: 16px; }
 #app .admin-layout .van-button { border-radius: 12px; }
+
+/* 后台与弹窗内多选项单选组：统一为自适应换行胶囊样式，类型再多也不乱 */
+:is(.admin-layout, .popup-body, .quiz-modal) .van-radio-group--horizontal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  width: 100%;
+  padding: 2px 0;
+}
+:is(.admin-layout, .popup-body, .quiz-modal) .van-radio--horizontal {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #d5e2da;
+  background: #ffffff;
+  white-space: nowrap;
+  line-height: 1.3;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+:is(.admin-layout, .popup-body, .quiz-modal) .van-radio--horizontal:has(.van-radio__icon--checked) {
+  border-color: #16a34a;
+  background: #ecfdf3;
+}
+:is(.admin-layout, .popup-body, .quiz-modal) .van-radio--horizontal .van-radio__label {
+  font-size: 14px;
+  color: #1e293b;
+}
 
 @media (max-width: 768px) {
   .admin-menu-toggle { display: grid; place-items: center; }

@@ -1,14 +1,18 @@
 <template>
   <div class="admin-page dashboard-page">
-    <h3 class="page-title">📊 数据看板</h3>
-
-    <!-- 操作区：一键运行 Spark 全部分析 + 模拟数据管理 -->
-    <div class="analysis-actions">
-      <van-button type="primary" size="small" round :loading="running" @click="runAll">
-        ▶ 运行全部分析
-      </van-button>
-      <van-button size="small" round plain @click="genData">生成模拟数据</van-button>
-      <van-button size="small" round plain type="danger" @click="clearData">清理模拟数据</van-button>
+    <div class="admin-toolbar">
+      <div>
+        <h3 class="page-title" style="margin:0;">数据看板</h3>
+        <div class="region-sub" style="margin:4px 0 0;">学情概览、Spark 离线分析与分地区下钻</div>
+      </div>
+      <!-- 操作区：一键运行 Spark 全部分析 + 模拟数据管理 -->
+      <div class="toolbar-actions">
+        <van-button type="primary" size="small" icon="play-circle-o" :loading="running" @click="runAll">
+          运行全部分析
+        </van-button>
+        <van-button size="small" plain icon="records-o" @click="genData">生成模拟数据</van-button>
+        <van-button size="small" plain type="danger" icon="delete-o" @click="clearData">清理模拟数据</van-button>
+      </div>
     </div>
 
     <!-- 分析进度条弹窗 -->
